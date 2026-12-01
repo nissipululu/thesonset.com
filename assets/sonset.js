@@ -359,6 +359,8 @@
     var form = $('.q-f', q), steps = $$('.q-s', q), body = $('.q-body', q);
     var goBtn = $('[data-q-go]', q), backBtn = $('[data-q-back]', q), qN = $('[data-q-n]', q), qProg = $('[data-q-prog]', q), mailA = $('[data-q-mail]', q);
     var at = 0, sending = false, opener = null, LAST = 4;
+    var autoBox = null; /* the question one box a priced row ticked for the visitor, if any */
+    form.addEventListener('change', function (e) { if (e.target === autoBox) autoBox = null; });
     var stepEl = function (k) { return steps.filter(function (s) { return s.getAttribute('data-step') === String(k); })[0]; };
     var field = function (n) { return form.elements[n]; };
 
@@ -463,12 +465,12 @@
     openQ = function (from) {
       if (q.open) return;
       opener = from || null;
-      /* a button on a priced row names its offer (data-offer): that line opens the notes so the request says which one, the visitor's own words stay under it */
-      var offer = from && from.getAttribute ? from.getAttribute('data-offer') : '', nt = field('Notes');
-      if (nt) {
-        var own = nt.value.replace(/^Asking about the [^\n]*\.\n?/, '');
-        nt.value = (offer ? 'Asking about the ' + offer + '.' + (own ? '\n' + own : '') : own).slice(0, 1000);
-      }
+      /* a button on a priced row names its option in question one (data-offer): that box arrives ticked, so the request says which offer it is.
+         A box ticked this way is unticked again when the form next opens from somewhere else, unless the visitor touched it meanwhile. */
+      var want = from && from.getAttribute ? from.getAttribute('data-offer') : '';
+      var box = want ? $$('input[name="Needs"]', form).filter(function (i) { return i.value === want; })[0] : null;
+      if (autoBox && autoBox !== box) { autoBox.checked = false; autoBox = null; }
+      if (box && !box.checked) { box.checked = true; autoBox = box; }
       if (typeof q.showModal === 'function') q.showModal(); else q.setAttribute('open', '');
       lock(true);
       sfx.play('open');
