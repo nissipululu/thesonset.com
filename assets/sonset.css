@@ -525,3 +525,10 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   .mon-nf{font-size:clamp(54px,17vw,140px)}
   .row-s .row-w,.row-w.row-s{font-size:clamp(46px,13.4vw,110px);margin-bottom:.34em}
 }
+/* Media Production offers on the home page (2026-12-01): price as the big word, the offer name under it, one action per row */
+.spec-o{margin-top:clamp(48px,6vw,110px)}
+.row-k{display:block;margin:.9em 0 0 .03em;font-weight:500;font-stretch:100%;font-size:clamp(22px,2.3vw,40px);line-height:1.06;letter-spacing:-.03em}
+.row-a{margin-top:1.5em}
+.row-t .row-a .bk{margin-left:-2px}
+.fine{display:block;font-size:clamp(14px,1.05vw,16px);line-height:1.5;color:var(--mute)}
+@media (max-width:899px){.row-k{margin-top:.6em;font-size:clamp(24px,6.4vw,36px)}.spec-o .row-w{margin-bottom:.5em}}
