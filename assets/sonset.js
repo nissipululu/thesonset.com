@@ -463,6 +463,12 @@
     openQ = function (from) {
       if (q.open) return;
       opener = from || null;
+      /* a button on a priced row names its offer (data-offer): that line opens the notes so the request says which one, the visitor's own words stay under it */
+      var offer = from && from.getAttribute ? from.getAttribute('data-offer') : '', nt = field('Notes');
+      if (nt) {
+        var own = nt.value.replace(/^Asking about the [^\n]*\.\n?/, '');
+        nt.value = (offer ? 'Asking about the ' + offer + '.' + (own ? '\n' + own : '') : own).slice(0, 1000);
+      }
       if (typeof q.showModal === 'function') q.showModal(); else q.setAttribute('open', '');
       lock(true);
       sfx.play('open');
