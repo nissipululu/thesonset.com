@@ -121,8 +121,8 @@ async function opens(dois){
     if(s===200)for(const w of JSON.parse(b).results){const x=shape(w);if(x.doi)OPENS.set(x.doi.toLowerCase(),{...x,retracted:!!w.is_retracted})}}
   D=D.filter(d=>!OPENS.has(d)&&!d.includes('"'));
   await each(3,FROM(D,40),async l=>{const[s,b]=await get(`${EPMC}resultType=core&pageSize=100&query=${quote(l.map(d=>`DOI:"${d}"`).join(' OR '))}`,2);   // what is left goes to Europe PMC
-    if(s===200)for(const w of rowsof(b)||[]){if(!w.doi||!w.title)continue;const j=(w.journalInfo||{}).journal||{};
-      OPENS.set(w.doi.toLowerCase(),{index:'Europe PMC',title:roff(w.title,'.'),authors:((w.authorList||{}).author||[]).slice(0,80).map(a=>a.lastName||a.collectiveName||a.fullName||''),journal:j.title||'',year:w.pubYear,doi:w.doi,type:'article',link:'https://doi.org/'+w.doi,retracted:pulled(w)})}})}
+    if(s===200)for(const w of rowsof(b)||[]){if(!w.doi||!w.title)continue;const n=w.journalInfo||{},j=n.journal||{};
+      OPENS.set(w.doi.toLowerCase(),{index:'Europe PMC',title:roff(w.title,'.'),authors:((w.authorList||{}).author||[]).slice(0,80).map(a=>a.lastName||a.collectiveName||a.fullName||''),journal:j.title||'',year:w.pubYear,volume:n.volume,issue:n.issue,page:w.pageInfo,doi:w.doi,type:'article',link:'https://doi.org/'+w.doi,retracted:pulled(w)})}})}
 /** Up to ten titles in one request. Returns what came back, and whether everything that matched fits in it. */
 async function many(ph){const[s,b]=await get(`https://api.openalex.org/works?per-page=100&select=${WORKS}&filter=title.search:${quote('('+ph.map(p=>`"${p}"`).join(' OR ')+')')}`);if(s!==200)return[[],false];const d=JSON.parse(b);return[d.results.map(shape),d.meta.count<=100]}
 const TWO=re(r_`\s+[/=]\s+`),OFFICIAL=re(r_`[:;,]\s*(?:the\s+)?(?:official\b|journal of the\b)`,'i'),nothe=s=>s.replace(/^the /,'');
@@ -181,10 +181,13 @@ function dois(raw){
   const m=D0.search(raw);if(!m)return[];let o=[],s='';
   for(const p of split(raw.slice(m.index)).slice(0,3)){if(s&&!('-._/('.includes(last(s))||'-._/'.includes(p[0])||D1.match(p)))break;s+=p;o.push((s.includes('(')?D3:D2).sub('',s))}
   o=o.map(x=>D4.test(x)?D2.sub('',D4.split(x)[0]):x);return uniq(o.filter(x=>x.length>9)).reverse()}   // two addresses printed with no space between them
+/** Every year a publisher's record gives for a study: in print, online, and the day its link was made. */
+function dated(i){const j=i['journal-issue']||{};
+  return uniq([...['issued','published','published-print','published-online','created'].map(k=>i[k]),...['published-print','published-online'].map(k=>j[k])].map(d=>(((d||{})['date-parts']||[[null]])[0]||[])[0]??null).filter(y=>y!==null)).sort((a,b)=>a-b)}
 async function bydoi(d){
   let[s,b]=await get('https://doi.org/api/handles/'+quote(d));if(s===404)return false;          // the quick question first: does this link exist at all?
   [s,b]=await get('https://api.crossref.org/works/'+quote(d));
-  if(s===200){const i=JSON.parse(b).message,y=yearof(i),pp=i['published-print']||(i['journal-issue']||{})['published-print']||((y||9999)<1995?i.issued:null)||{};return{index:'Crossref',title:one0(i.title),authors:(i.author||[]).map(a=>a.family||a.name||''),journal:one0(i['container-title']),year:y,print:(pp['date-parts']||[[null]])[0]?.[0]??null,link:'https://doi.org/'+d}}
+  if(s===200){const i=JSON.parse(b).message,y=yearof(i),pp=i['published-print']||(i['journal-issue']||{})['published-print']||(i['journal-issue']||{})['published-online']||((y||9999)<1995?i.issued:null)||{};return{index:'Crossref',title:one0(i.title),authors:(i.author||[]).map(a=>a.family||a.name||''),journal:one0(i['container-title']),year:y,print:(pp['date-parts']||[[null]])[0]?.[0]??null,volume:i.volume,issue:i.issue,page:i.page,years:dated(i),sort:i.type,link:'https://doi.org/'+d}}
   if(s!==404)return null;
   [s,b]=await get('https://doi.org/api/handles/'+quote(d));
   if(s===200){
@@ -193,7 +196,7 @@ async function bydoi(d){
     return{index:'doi.org',title:'',authors:[],journal:'',year:null,link:'https://doi.org/'+d}}  // exists, other registry
   return s===404?false:null}
 const WD=re(r_`[A-Za-z][A-Za-z’'-]{3,}`),WD2=re(r_`[^\W\d_][\w’'-]*`),INI=re(r_`\s+[A-Z]{1,4}\.?$`);
-const rowsof=b=>(JSON.parse(b).resultList||{}).result,hits=b=>rowsof(b)?.map(i=>({index:'Europe PMC',title:i.title||'',authors:(i.authorString||'').split(',').filter(a=>off(a,' .')).map(a=>INI.sub('',off(a,' .'))),journal:i.journalTitle||'',year:i.pubYear,doi:i.doi,link:`https://europepmc.org/article/${i.source}/${i.id}`}));
+const rowsof=b=>(JSON.parse(b).resultList||{}).result,hits=b=>rowsof(b)?.map(i=>({index:'Europe PMC',title:i.title||'',authors:(i.authorString||'').split(',').filter(a=>off(a,' .')).map(a=>INI.sub('',off(a,' .'))),journal:i.journalTitle||'',year:i.pubYear,volume:i.journalVolume,issue:i.issue,page:i.pageInfo,doi:i.doi,link:`https://europepmc.org/article/${i.source}/${i.id}`}));
 async function epmc(raw){const w=WD.all(LINK.sub(' ',raw)).map(m=>m[0]).slice(0,26);if(w.length<3)return[];const[s,b]=await get(`${EPMC}pageSize=8&query=${quote(w.slice(2,16).join(' '))}`);return s===200?hits(b):null}
 const NOLINK=re(r_`https?://\S+|doi:?\s*\S+`),TITLES=[[2,re(r_`[“\"‘]([^”\"]{9,280}?)[,.?!]?[”\"’](?=[\s.,;]|$)`)],[2,re(r_`\((?:19|20)\d\d[^)]{0,18}\)[.,:]?\s*(“[^”]{3,60}”[?!.]\s.{8,250}?)[.?!](?=\s|$)`)],[2,re(r_`\((?:19|20)\d\d[^)]{0,18}\)[.,:]?\s*(.{12,300}?)[.?!](?=\s|$)`)],[3,re(r_`[.,]\s(?:19|20)\d\d[a-z]?\.\s+(.{12,300}?)[.?!](?=\s|$)`)],[3,re(r_`(?:et al|\b[A-Z]{1,3})\.\s+([A-Z].{12,300}?)[.?!](?=\s|$)`)]];
 /** The title, from the common styles: in quotes, after (2016), after 2016., or after the author list. */
@@ -495,7 +498,40 @@ export function differs(raw,h,early){
 /** A detail is only called wrong when the publisher's own record for that study says so too. null: a detail does not fit, and that record did not answer. Marked doubt: each of the two records disputes a detail, but not the same one. */
 async function agreed(raw,h){
   const D=differs(raw,h,true);if(!D.length)return D;const d=DOIEND.search(h.doi||h.link||''),b=d?await bydoi(d[0]):false;if(b===null)return null;
-  if(!b||!b.title)return differs(raw,{...h,journal:''});const K=new Set(differs(raw,{...b,type:h.type}).map(x=>x.kind)),both=D.filter(x=>K.has(x.kind));return both.length||!K.size?both:D.map(x=>({...x,doubt:true}))}
+  if(!b||!b.title)return differs(raw,{...h,journal:''});const K=new Set(differs(raw,{...b,type:h.type}).map(x=>x.kind)),Y=ANYYEAR.all(LINK.sub('',raw)).map(m=>+m[1]);
+  if(b.years?.some(y=>Y.includes(y)))K.delete('year');                                          // online in 2013, in print in 2016: either is right
+  const both=D.filter(x=>K.has(x.kind)).map(x=>x.kind==='year'&&b.print?{...x,real:[String(b.print)]}:x);return both.length||!K.size?both:D.map(x=>({...x,doubt:true}))}
+const figures=s=>(String(s??'').match(/[0-9]+/g)||[]).map(n=>n.replace(/^0+/,'')),VOL=/^[^0-9]*([0-9]+(?:\s*[-–/]\s*[0-9]+)?)/,FROMTO=/^\s*([A-Za-z]*)0*([0-9]+)(?:\s*[-–]\s*[A-Za-z]*([0-9]+))?/,ISYEAR=/^(?:19|20)\d\d$/;
+/** Which of this record's volume, first page and year are nowhere in the source as printed? What the record says, by kind.
+    strict, for the publisher's record: page numbers only when both sides print a plain range, a year only when the record has the print date. */
+function lacks(raw,c,x,strict){
+  const b=LINK.sub('',raw),N=new Set(figures(b)),o={},A=x.years?.length?x.years:x.year?[+x.year]:[],Y=ANYYEAR.all(b).map(m=>+m[1]);
+  if(A.length&&Y.length&&!A.some(y=>Y.includes(y))&&(x.print||!strict))o.year=[String(x.print||x.year)];
+  const m=VOL.exec(x.volume||''),V=m?figures(m[1]):[];                                        // XLI has no figure to compare. 12-13 is either
+  if(V.length&&!V.some(v=>N.has(v))&&![...V,c.volume].some(v=>ISYEAR.test(v)))o.vol=V;          // some journals number a volume by its year
+  const p=FROMTO.exec(x.page||''),g=/^[0-9]+$/.test(c.page||'')&&new RegExp(`(?<![0-9])${c.page}\\s*[-–—]\\s*[0-9]+`).exec(b);
+  // 1 to 15 is how a study with an article number is often printed, and "36, 3-4" is an issue
+  if(p&&g&&+c.page>1&&!N.has(p[2])&&figures(g[0]).join()!==figures(x.issue).join()&&(!strict||(p[3]||new RegExp(`^\\s*0*${p[2]}\\s*[-–]\\s*[0-9]`).test(strict.page||''))&&!p[1]&&+p[2]>1))o.pages=(span(x)||strict&&span(strict)||[p[2]]).map(String);
+  return o}
+const SAYS={year:'The year printed is different',vol:'The volume printed is different',pages:'The page numbers printed are different'},HAS={year:'year',vol:'volume',pages:'page'};
+/** The study is found. Are its volume, its first page and its exact year printed right? [] yes, or nothing to compare. null: a detail does not fit, and the publisher's record did not answer.
+    Only the publisher's own record can call one wrong, and never when the index has it the way it is printed. */
+async function misprinted(raw,h){
+  const c=cite(raw),J=c&&printedin(raw.replaceAll(c.journal||'',(c.journal||'').replaceAll(':',' '))),link=h=>DOIEND.search(h.doi||h.link||'');if(!c||!J)return[];   // Disability and Rehabilitation: Assistive Technology
+  let q=lacks(raw,c,h),d=link(h),any=Object.keys(q).length;
+  if(any&&!d){                                                                                 // this record has no link to the publisher's. Another record of the same study may
+    const[it,quiet]=await another(raw,link);if(!it)return quiet?null:[];h=it;q=lacks(raw,c,h);d=link(h);any=Object.keys(q).length}
+  if(!d||!any&&(h.volume||h.page||h.index==='Crossref'))return[];
+  const b=await bydoi(d[0]);if(b===null)return any?null:[];
+  if(b.sort!=='journal-article'||!samejournal(norm(J),norm(unescape(b.journal))))return[];      // a reprint in a book has its own pages
+  return Object.entries(lacks(raw,c,b,h)).filter(([k])=>k in q||!h[HAS[k]]).map(([kind,real])=>({kind,text:SAYS[kind],title:null,real,link:b.link}))}
+/** The same paper can be printed twice: is there a record that fits exactly? Second answer: somebody did not reply. */
+async function another(raw,fits){
+  const t=titleof(raw);let quiet=false;
+  for(const q of[()=>t?eptitle(t):[],()=>crossref(raw,8)]){const a=await q(),it=(a||[]).find(h=>ok(h,raw)[1]&&!(String(h.type).includes('book')&&printedin(raw))&&fits(h)&&!differs(raw,h,true).length);if(it)return[it,false];if(!a)quiet=true}
+  return[null,quiet]}
+/** A detail the publisher's record calls wrong, added to what is already known to be wrong. */
+const joined=(D,E)=>{if(E===null&&!D.length)return null;const K=D.map(d=>d.kind);return[...D,...(E||[]).filter(e=>!K.includes(e.kind))]};
 const NOTJ=re(r_`\d{3}|:|https?`);function printedin(raw){const c=cite(raw),j=c&&c.journal;return j&&j.length>2&&j.length<90&&!NOTJ.test(j)?j:null}
 const PLAINJ=new Set(['the','of','and','in','for','on','a','an','de','la','et','international','journal','j','int']),LITTLE=new Set(['of','and','the','in','for']);
 /** The same journal, allowing short forms (J Autism Dev Disord), a dropped subtitle and small slips. */
@@ -508,17 +544,19 @@ const WEB=re(r_`https?://|www\.|\[internet\]`,'i'),PG=re(r_`Page (\d+) of that v
 const UNREAD={state:'look',why:'The study was found, but a library index did not answer',again:true};
 // two records that dispute different details: neither "it matches" nor "it is wrong" can be said
 const DOUBT={state:'look',why:'The study was found, but the library records disagree about it',doubt:true};
-function settle(r,D){Object.assign(r,!D?UNREAD:D[0]?.doubt?DOUBT:D.length?{state:'look',why:'The study is real, but '+lower(D[0].text),facts:D}:{})}
+function settle(r,D){Object.assign(r,!D?UNREAD:D[0]?.doubt?DOUBT:D.length?{state:'look',why:'The study is real, but '+lower(D[0].text),facts:D}:{});
+  const y=D&&r.state==='look'&&!r.again&&!r.doubt&&D.find(d=>d.kind==='year');if(y)r.hit.year=+y.real[0]}   // the study and the correction must give the same year
 export async function judge(x,v){
   if(!v){const c={...x};v=await quick(c)||await slow(c)}const k=v.verdict,r={page:x.page,raw:x.raw,facts:[],meant:null,hit:null,state:'found',why:''},st=v.doi_state,dh=v.doi_hit;
   if(k==='not a journal article')return{...r,state:'skip',why:'Not a journal article'};
   if(k==='could not check')return{...r,state:'look',why:'A library index did not answer',again:true};
   if(k==='found'){
-    r.hit=slim(v.hit);let D=await agreed(x.raw,v.hit);
-    if(D?.length){                                               // the same paper can be printed twice: is there a record that fits exactly?
-      const t=titleof(x.raw);let quiet=false;
-      for(const q of[()=>t?eptitle(t):[],()=>crossref(x.raw,8)]){const a=await q(),it=(a||[]).find(h=>ok(h,x.raw)[1]&&!(String(h.type).includes('book')&&printedin(x.raw))&&D.every(d=>d.kind==='author'?(h.authors||[]).length:h[d.kind])&&!differs(x.raw,h,true).length);if(it){r.hit=slim(it);D=[];break}if(!a)quiet=true}
-      if(D.length&&quiet)D=null}
+    let h=v.hit,D=await agreed(x.raw,h);r.hit=slim(h);
+    if(D?.length){const[it,quiet]=await another(x.raw,h=>D.every(d=>d.kind==='author'?(h.authors||[]).length:h[d.kind]));if(it){h=it;r.hit=slim(h);D=[]}else if(quiet)D=null}
+    if(D&&!D[0]?.doubt){
+      let E=await misprinted(x.raw,h);
+      if(E?.length&&!D.length){const c=cite(x.raw),[it,quiet]=await another(x.raw,h=>(h.volume||h.page)&&!Object.keys(lacks(x.raw,c,h)).length);if(it){r.hit=slim(it);E=[]}else if(quiet)E=null}
+      D=joined(D,E)}
     settle(r,D);
     const o=DOIEND.search(v.hit.doi||v.hit.link||''),own=!!o&&dois(x.raw).some(c=>c.toLowerCase()===o[0].toLowerCase());   // the printed link is the study's own, by the index's word
     if((st==='does not exist'||st==='belongs to something else'&&!own)&&!(dh&&(dh.inside||0)>=.6))Object.assign(r,{state:'look',why:'The study is real, but the link is wrong',facts:[...r.facts,{kind:'link',text:st==='does not exist'?'The link does not exist':'The link opens a different paper',title:dh?slim(dh).title:null,link:'https://doi.org/'+v.doi}],again:false});
@@ -529,7 +567,9 @@ export async function judge(x,v){
   if(!Object.keys(F).length&&!c&&!x.doi&&(WEB.test(x.raw)||x.where==='foot'))return{...r,state:'skip',why:'A web page or report, not a journal article'};
   if(j?.silent)return{...r,state:'look',why:'A library index did not answer',again:true};
   if(j?.there){
-    const i=j.there,h={title:one0(i.title),authors:(i.author||[]).map(a=>a.family||''),journal:j.name,year:yearof(i)||c.year,link:'https://doi.org/'+i.DOI};r.hit=slim(h);settle(r,j.title_fits?await agreed(x.raw,h):[]);
+    const i=j.there,h={title:one0(i.title),authors:(i.author||[]).map(a=>a.family||''),journal:j.name,year:yearof(i)||c.year,volume:i.volume,issue:i.issue,page:i.page,link:'https://doi.org/'+i.DOI};r.hit=slim(h);let D=j.title_fits?await agreed(x.raw,h):[];
+    if(j.title_fits&&D&&!D[0]?.doubt)D=joined(D,await misprinted(x.raw,h));
+    settle(r,D);
     if(!j.title_fits)Object.assign(r,{state:'look',why:'The study is real, but the title printed is different',facts:[{kind:'title',text:'The title printed is different',title:r.hit.title,link:h.link}]});
     return r}
   for(const kind of['link','page','end','volume','list','nobody']){

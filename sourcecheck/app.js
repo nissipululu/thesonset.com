@@ -35,9 +35,13 @@ function proof(f){return f.kind==='link'?(f.title?['The link opens a different s
   :f.kind==='author'?['The authors printed are different',`The study is by ${esc(people(f.real||[]))}`]
   :f.kind==='year'?['The year printed is different',`The record says ${esc((f.real||[])[0])}`]
   :f.kind==='journal'?['The journal printed is different',`The record says ${esc((f.real||[])[0])}`]
+  :f.kind==='vol'?['The volume printed is different',`The record says volume ${esc(f.real.join(' and '))}`]
+  :f.kind==='pages'?['The page numbers printed are different',`The record says page${f.real[1]?'s':''} ${esc(f.real.join(' to '))}`]
   :f.kind==='withdrawn'?[esc(f.text),link(f.link,'Read the notice')]:[esc(f.text),'']}
-const SHORT={end:'wrong page',volume:'wrong volume',nobody:'authors not in that journal',link:'wrong link',page:'wrong page',title:'wrong title',author:'wrong authors',year:'wrong year',journal:'wrong journal',withdrawn:'withdrawn',list:'not in the journal’s record'};
-const reason=r=>/^(look|fix)$/.test(kind(r))?(r.facts.length?(r.hit?'Real study, ':'Not found, ')+r.facts.map(f=>SHORT[f.kind]||'').filter(Boolean).join(' and '):r.doubt?'Found, but the records disagree':r.why.startsWith('The link works')?'The link works, but it can’t be read':'No index lists it'):r.unsure?'Not checked for withdrawal':'';
+const SHORT={end:'wrong page',volume:'wrong volume',nobody:'authors not in that journal',link:'wrong link',page:'wrong page',title:'wrong title',author:'wrong authors',year:'wrong year',journal:'wrong journal',vol:'wrong volume',pages:'wrong page numbers',withdrawn:'withdrawn',list:'not in the journal’s record'};
+// wrong year, volume and page numbers
+const listed=a=>{const w=a.length>1&&a.every(s=>s.startsWith('wrong '));if(w)a=a.map((s,i)=>i?s.slice(6):s);return a.length>2?a.slice(0,-1).join(', ')+' and '+a[a.length-1]:a.join(' and ')};
+const reason=r=>/^(look|fix)$/.test(kind(r))?(r.facts.length?(r.hit?'Real study, ':'Not found, ')+listed(r.facts.map(f=>SHORT[f.kind]).filter(Boolean)):r.doubt?'Found, but the records disagree':r.why.startsWith('The link works')?'The link works, but it can’t be read':'No index lists it'):r.unsure?'Not checked for withdrawal':'';
 const nofact=r=>r.doubt?['The library records disagree about this study','Each record disputes a different detail. Compare what the report prints with the study it matches.']:r.why.startsWith('The link works')?['The link works, but what it opens can’t be read','Open the link and compare it with the report.']:['No index lists this study','It may still exist. Small and older journals are often missing from public indexes.'];
 const right=r=>{const d=r.hit&&(r.hit.doi||(/doi\.org\/(10\..+)/.exec(r.hit.link||'')||[])[1]);return d&&r.facts.some(f=>f.kind==='link')?[['The right link',link('https://doi.org/'+d,d)]]:[]};
 const flat=t=>String(t||'').toLowerCase().replace(/[^\p{L}\d]/gu,'');
