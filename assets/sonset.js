@@ -22,57 +22,125 @@
 
   var barH = function () { return parseFloat(getComputedStyle(root).getPropertyValue('--bar')) || 48; };
 
-  /* ---------- sound: off until the visitor turns it on. Nothing is remembered between pages. ---------- */
-  var SOUND_URL = '/assets/vendor/uisfx.min.js?v=20261124';
-  var SOUND_PACK = 'studio', SOUND_VOLUME = 1;
+  /* ---------- sound: off until the visitor turns it on. The choice lasts for this visit only (this tab), then it is gone.
+     Every sound is made in the visitor's browser by assets/sound.js: nothing is downloaded but that small file, and only once Sound is on. ---------- */
+  var SOUND_URL = '/assets/sound.js?v=20261222r', SOUND_KEY = 'sonset-sound';
   var sfx = (function () {
-    var AC = w.AudioContext || w.webkitAudioContext;
+    var AC = w.AudioContext || w.webkitAudioContext, nop = function () {};
     var switches = $$('[data-sound]');
-    var api = { play: function () {}, isOn: function () { return false; }, setPack: function () {}, setVolume: function () {} };
-    if (!AC || !switches.length || typeof w.Promise !== 'function') return api;
-    var ctx = null, lib = null, player = null, on = false;
+    var api = { play: nop, page: nop, duck: nop, bloom: nop, isOn: function () { return false; } };
+    if (!AC || !switches.length || typeof w.Worker !== 'function') return api;
+    var ctx = null, out = null, dry = null, conv = null, wet = null, low = null, bedG = null, bedSrc = null, bedBuf = null;
+    var cues = null, job = null, on = false, greet = false, turn = {}, last = {}, page = 0, ducked = false, sleep = 0;
+    var GAP = { hover: 70, row: 110, section: 450 };
+    var keep = function (v) { try { if (v) sessionStorage.setItem(SOUND_KEY, '1'); else sessionStorage.removeItem(SOUND_KEY); } catch (e) { /* private window */ } };
+    var kept = function () { try { return sessionStorage.getItem(SOUND_KEY) === '1'; } catch (e) { return false; } };
     var paint = function () {
       switches.forEach(function (b) {
         b.setAttribute('aria-checked', String(on));
         var s = $('b', b); if (s) s.textContent = on ? 'On' : 'Off';
       });
     };
-    var load = function () {
-      if (!lib) lib = import(SOUND_URL).then(null, function () { lib = null; return null; });
-      return lib;
+    var glide = function (param, to, sec) { param.cancelScheduledValues(ctx.currentTime); param.setTargetAtTime(to, ctx.currentTime, sec); };
+    var buffer = function (ch, rate) { var b = ctx.createBuffer(2, ch[0].length, rate); b.getChannelData(0).set(ch[0]); b.getChannelData(1).set(ch[1]); return b; };
+    var rig = function () {
+      ctx = new AC();
+      out = ctx.createGain(); out.gain.value = 1.78; out.connect(ctx.destination);
+      dry = ctx.createGain(); dry.connect(out);
+      conv = ctx.createConvolver(); conv.normalize = false; wet = ctx.createGain(); wet.gain.value = 0; dry.connect(conv); conv.connect(wet); wet.connect(out);
+      low = ctx.createBiquadFilter(); low.type = 'lowpass'; low.Q.value = -3; low.frequency.value = 520;
+      bedG = ctx.createGain(); bedG.gain.value = 0; low.connect(bedG); bedG.connect(out);
     };
     /* audio starts inside the tap: a short silent sound also unlocks it on iPhone */
     var wake = function () {
-      ctx = ctx || new AC();
-      if (ctx.state === 'suspended' && ctx.resume) ctx.resume();
-      var b = ctx.createBuffer(1, 1, 22050), s = ctx.createBufferSource();
-      s.buffer = b; s.connect(ctx.destination); if (s.start) s.start(0);
+      if (!ctx) rig();
+      if (ctx.state !== 'running' && ctx.resume) ctx.resume();
+      var s = ctx.createBufferSource(); s.buffer = ctx.createBuffer(1, 1, 22050); s.connect(ctx.destination); s.start(0);
+    };
+    /* the music opens up as the page is read, and steps into the next room while the menu or the questionnaire is open */
+    var settle = function (sec) {
+      if (!ctx || !bedSrc) return;
+      glide(low.frequency, ducked ? 520 : 900 * Math.pow(6, page), sec || 0.3);
+      glide(bedG.gain, on ? (ducked ? 0.62 : 1) : 0, sec || 0.3);
+    };
+    var startBed = function () {
+      if (!bedBuf || bedSrc || !on) return;
+      bedSrc = ctx.createBufferSource(); bedSrc.buffer = bedBuf; bedSrc.loop = true; bedSrc.connect(low); bedSrc.start(0);
+      settle(1.1);
+    };
+    var stopBed = function () { if (bedSrc) { try { bedSrc.stop(); } catch (e) { /* already stopped */ } bedSrc.disconnect(); bedSrc = null; } };
+    var fail = function () { job = null; cues = null; on = false; paint(); keep(false); };
+    var make = function () {
+      if (job || cues) return;
+      try { job = new w.Worker(SOUND_URL); } catch (e) { fail(); return; }
+      var mine = job;
+      mine.onerror = function () { if (mine === job) fail(); };
+      mine.onmessage = function (e) {
+        var m = e.data;
+        if (mine !== job) return;
+        if (m.part === 'cues') {
+          cues = {};
+          Object.keys(m.cues).forEach(function (n) { cues[n] = m.cues[n].map(function (v) { return buffer(v, ctx.sampleRate); }); });
+          conv.buffer = buffer(m.ir, ctx.sampleRate); wet.gain.value = m.wet;
+          if (on && greet) api.play('on');
+          greet = false;
+        } else {
+          bedBuf = buffer(m.bed, m.rate);
+          mine.terminate(); job = null;
+          startBed();
+        }
+      };
+      mine.postMessage({ rate: ctx.sampleRate });
     };
     var turnOn = function () {
       try { wake(); } catch (e) { return; }
-      on = true; paint();
-      load().then(function (m) {
-        if (!m) { on = false; paint(); return; }
-        if (!player) player = m.createUISFX({ pack: SOUND_PACK, volume: SOUND_VOLUME, context: ctx });
-        return player.unlock().then(function () { if (on) player.play('toggle-on'); });
-      }).then(null, function () { on = false; paint(); });
+      clearTimeout(sleep);
+      on = true; paint(); keep(true);
+      if (cues) { api.play('on'); if (bedSrc) settle(0.8); else startBed(); } else { greet = true; make(); }
     };
     var turnOff = function () {
-      if (player) player.play('toggle-off');
-      on = false; paint();
+      api.play('off');
+      on = false; paint(); keep(false);
+      settle(0.25);
+      clearTimeout(sleep);
+      sleep = setTimeout(function () { if (!on && ctx) { stopBed(); if (ctx.suspend) ctx.suspend(); } }, 2600);
     };
     switches.forEach(function (b) {
       b.hidden = false;
       b.addEventListener('click', function () { if (on) turnOff(); else turnOn(); });
-      var warm = function () { load(); };
-      b.addEventListener('pointerenter', warm, { once: true });
-      b.addEventListener('focus', warm, { once: true });
     });
-    d.addEventListener('visibilitychange', function () { if (d.hidden && player) player.stopAll(); });
-    api.play = function (cue) { if (on && player) player.play(cue); };
+    d.addEventListener('visibilitychange', function () {
+      if (!ctx || !on) return;
+      if (d.hidden) { if (ctx.suspend) ctx.suspend(); } else if (ctx.resume) ctx.resume();
+    });
+    api.play = function (cue, i) {
+      if (!on || !cues || !cues[cue] || !ctx || d.hidden) return;
+      if (ctx.state !== 'running' && cue !== 'on') return; /* a paused browser would save these up and play them all at once */
+      var now = Date.now(), v = cues[cue];
+      if (now - (last[cue] || 0) < (GAP[cue] || 25)) return;
+      last[cue] = now;
+      if (typeof i !== 'number' || i < 0) i = turn[cue] = turn[cue] === undefined ? 0 : turn[cue] + 1;
+      var s = ctx.createBufferSource(); s.buffer = v[i % v.length]; s.connect(dry); s.start(0);
+    };
     api.isOn = function () { return on; };
-    api.setPack = function (n) { SOUND_PACK = n; if (player) player.setPack(n); };
-    api.setVolume = function (v) { SOUND_VOLUME = v; if (player) player.setVolume(v); };
+    api.page = function (p) { if (Math.abs(p - page) < 0.004) return; page = p; if (on && !ducked) settle(); };
+    api.duck = function (v) { ducked = v; settle(v ? 0.18 : 0.45); };
+    api.bloom = function () { if (!ctx || !bedSrc || !on) return; glide(low.frequency, 6500, 0.35); glide(bedG.gain, 1.1, 0.35); };
+    /* Sound was on when they left the last page of this visit: carry on, at once if the browser allows it, else at their first tap */
+    var carry = function () {
+      on = true; paint(); clearTimeout(sleep);
+      try {
+        if (!ctx) rig(); else if (ctx.resume) ctx.resume();
+        if (!cues) make(); else if (bedSrc) settle(0.8); else startBed();
+      } catch (e) { fail(); }
+    };
+    if (kept()) carry();
+    /* browsers pause audio on their own (a new page, a phone call, another app): the next touch or key brings it back */
+    ['pointerup', 'keydown'].forEach(function (t) {
+      d.addEventListener(t, function () { if (on && ctx && ctx.state !== 'running') { try { wake(); } catch (e) { /* stays silent */ } } }, true);
+    });
+    /* the back button can bring back a page as it was left: match it to the choice made since */
+    w.addEventListener('pageshow', function (e) { if (!e.persisted || kept() === on) return; if (on) { on = false; paint(); stopBed(); if (ctx && ctx.suspend) ctx.suspend(); } else carry(); });
     return api;
   })();
   if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) w.__sfx = sfx;
@@ -105,6 +173,7 @@
     if (fill) fill.style.clipPath = 'inset(0 ' + ((1 - p) * 100).toFixed(2) + '% 0 0)';
     if (fillX) fillX.style.transform = 'scaleX(' + p.toFixed(4) + ')';
     var n = Math.round(p * 100);
+    sfx.page(p);
     if (n !== lastPct) { lastPct = n; pcts.forEach(function (el) { el.textContent = pad(n, 3); }); }
   }
   w.addEventListener('scroll', function () { if (!ticking) { ticking = true; requestAnimationFrame(progress); } }, { passive: true });
@@ -130,14 +199,14 @@
   var menuBtn = $('.bar-menu'), menu = $('#menu'), menuOpen = false;
   function openMenu() {
     if (menuOpen || !menu) return;
-    menuOpen = true; menu.hidden = false; sfx.play('open');
+    menuOpen = true; menu.hidden = false; sfx.play('open'); sfx.duck(true);
     menuBtn.setAttribute('aria-expanded', 'true'); menuBtn.setAttribute('aria-label', 'Close');
     lock(true);
     var first = $('a', menu); if (first) first.focus();
   }
   function closeMenu(refocus, quiet) {
     if (!menuOpen) return;
-    menuOpen = false; menu.hidden = true; if (!quiet) sfx.play('close');
+    menuOpen = false; menu.hidden = true; if (!quiet) sfx.play('close'); sfx.duck(false);
     menuBtn.setAttribute('aria-expanded', 'false'); menuBtn.setAttribute('aria-label', 'Menu');
     lock(false);
     if (refocus) menuBtn.focus();
@@ -162,7 +231,9 @@
   }
 
   /* ---------- anchors and calls to action ---------- */
+  var jumpEnd = 0; /* while the page travels to a section on its own, the sections it passes stay quiet */
   function goTo(target) {
+    jumpEnd = Date.now() + 1600;
     if (lenis) lenis.scrollTo(target, { offset: 0, duration: 1.4 });
     else {
       var y = target.getBoundingClientRect().top + (w.pageYOffset || 0) - barH() + 1;
@@ -426,7 +497,7 @@
     };
     var finish = function (ok, data) {
       sending = false;
-      if (ok) { sfx.play('success'); show('sent'); return; }
+      if (ok) { sfx.play('success'); sfx.bloom(); show('sent'); return; }
       if (mailA) mailA.setAttribute('href', mailto(data));
       sfx.play('error');
       show('fail');
@@ -455,7 +526,7 @@
     var next = function () {
       if (sending || typeof at !== 'number') return;
       if (!valid(at)) { sfx.play('error'); return; }
-      if (at < LAST) { sfx.play('forward'); show(at + 1); } else send();
+      if (at < LAST) { sfx.play('forward', at); show(at + 1); } else send();
     };
     var back = function () {
       if (sending) return;
@@ -474,13 +545,13 @@
       if (box && !box.checked) { box.checked = true; autoBox = box; }
       if (typeof q.showModal === 'function') q.showModal(); else q.setAttribute('open', '');
       lock(true);
-      sfx.play('open');
+      sfx.play('open'); sfx.duck(true);
       show(at);
     };
     var shut = function () { if (typeof q.close === 'function') q.close(); else { q.removeAttribute('open'); onClose(); } };
     var onClose = function () {
       lock(false);
-      sfx.play('close');
+      sfx.play('close'); sfx.duck(false);
       if (at === 'sent') { form.reset(); steps.forEach(clearErr); show(0, false); }
       var o = opener;
       if (!o || !o.getClientRects || !o.getClientRects().length) o = (menuBtn && menuBtn.getClientRects().length) ? menuBtn : ($('.hero-sub .bk') || $('#main'));
@@ -514,7 +585,37 @@
     form.addEventListener('change', function (e) {
       var sec = e.target.closest ? e.target.closest('.q-s') : null; if (sec) clearErr(sec);
       var t = e.target;
-      if (t && t.type === 'checkbox') sfx.play(t.checked ? 'check' : 'uncheck'); else if (t && t.type === 'radio') sfx.play('select');
+      if (!t || (t.type !== 'checkbox' && t.type !== 'radio')) return;
+      var spot = $$('input[name="' + t.name + '"]', form).indexOf(t); /* each answer has its own sound */
+      if (t.type === 'checkbox') sfx.play(t.checked ? 'check' : 'uncheck', spot); else sfx.play('select', spot);
     });
   }
+
+  /* ---------- what the page itself plays: each section as it is reached, each row as it is read, links under the pointer ---------- */
+  if ('IntersectionObserver' in w) {
+    var secs = $$('main .sec'), rows = $$('main .row'), wasY = 0, down = 0;
+    w.addEventListener('scroll', function () { var y = w.pageYOffset || root.scrollTop || 0; if (y > wasY) down = Date.now(); else if (y < wasY) down = 0; wasY = y; }, { passive: true });
+    var reading = new IntersectionObserver(function (entries) {
+      if (!sfx.isOn() || Date.now() - down > 260 || Date.now() < jumpEnd) return;
+      entries.forEach(function (en) {
+        if (!en.isIntersecting) return;
+        var s = secs.indexOf(en.target);
+        if (s >= 0) sfx.play('section', s === secs.length - 1 ? 4 : s); else sfx.play('row', rows.indexOf(en.target));
+      });
+    }, { rootMargin: '-57% 0px -42% 0px' });
+    secs.concat(rows).forEach(function (el) { reading.observe(el); });
+  }
+  if (w.matchMedia && w.matchMedia('(hover: hover) and (pointer: fine)').matches) {
+    var under = null;
+    d.addEventListener('pointerover', function (e) {
+      var el = e.target && e.target.closest ? e.target.closest('a[href], button, .q-o') : null;
+      if (el === under) return;
+      under = el;
+      if (el) sfx.play('hover');
+    });
+  }
+  d.addEventListener('click', function (e) {
+    var a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
+    if (a && !a.hasAttribute('data-q')) sfx.play('press');
+  }, true);
 })();
