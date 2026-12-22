@@ -253,31 +253,35 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .big{max-width:19em;font-weight:500;font-size:clamp(25px,3vw,54px);line-height:1.04;letter-spacing:-.036em;text-wrap:pretty}
 .big+.big{margin-top:.7em}
 .big-m{color:var(--mute)}
-.end{padding-bottom:clamp(40px,5vw,80px)}
-.mail{display:block;width:max-content;max-width:100%;margin:clamp(64px,9vw,170px) var(--g) 0 calc(var(--g) - .04em);font-weight:600;font-stretch:104%;font-size:10vw;line-height:.86;letter-spacing:-.06em;white-space:nowrap;position:relative;padding-bottom:.09em}
+.mail{display:block;width:max-content;max-width:100%;margin:clamp(52px,5.4vw,104px) var(--g) 0 calc(var(--g) - .04em);font-weight:600;font-stretch:104%;font-size:10vw;line-height:.86;letter-spacing:-.06em;white-space:nowrap;position:relative;padding-bottom:.09em}
 .mail::after{content:"";position:absolute;left:.04em;right:0;bottom:0;height:1px;background:var(--gold);transform:scaleX(0);transform-origin:0 50%;transition:transform .9s var(--e)}
 .mail:hover::after,.mail:focus-visible::after{transform:scaleX(1)}
 .mail:focus-visible{outline:0}
-.end-row{display:grid;grid-template-columns:repeat(12,1fr);column-gap:var(--g);align-items:center;margin:clamp(36px,4vw,64px) var(--g) 0;padding-top:18px;border-top:1px solid var(--line)}
-.end-row .bk{grid-column:1 / span 5;justify-self:start}
-.end-soc{grid-column:7 / span 3;display:flex;gap:28px}
-.end-soc a{padding:14px 0}
-.end-soc a::after{bottom:9px}
-.end-row address{grid-column:10 / span 3;line-height:1.7;color:var(--mute);justify-self:end;text-align:right}
-.end-q{padding:22px var(--g) 0 var(--c);color:var(--mute);font-size:15px}
-.end-q a{color:var(--ink)}
+.end-b{margin:clamp(20px,2vw,34px) 0 0 -2px}
 
-/* ---------- footer: one hairline row ---------- */
-.ft{display:flex;flex-wrap:wrap;align-items:center;gap:10px clamp(20px,3vw,48px);margin-top:clamp(40px,5vw,80px);padding:20px var(--g) calc(22px + var(--dock));border-top:1px solid var(--line);color:var(--mute)}
-.ft ul{display:flex;flex-wrap:wrap;gap:4px clamp(16px,1.8vw,28px)}
-.ft a{padding:10px 0;transition:color .3s}
-.ft a::after{bottom:5px}
-.ft a:hover{color:var(--ink)}
-.ft-brand{margin-right:auto}
+/* ---------- the end of every page: brand, then the links in groups (home and contact run straight into it) ---------- */
+.ft{display:grid;grid-template-columns:repeat(12,1fr);column-gap:var(--g);align-items:start;margin:clamp(40px,4.6vw,84px) var(--g) 0;padding:26px 0 calc(clamp(40px,4.4vw,76px) + var(--dock));border-top:1px solid var(--line);color:var(--mute);font-size:15px;line-height:1.5}
+.ft-j{margin-top:0;border-top:0;padding-top:clamp(40px,4.4vw,76px)}
+.ft-brand{grid-column:1 / span 2;justify-self:start}
 .ft-brand img{width:87px;height:18px}
-.ft address{line-height:1.7;text-align:right}
-.ft address br{display:none}
-.ft address::first-line{color:inherit}
+.ft-g .ro{margin-bottom:14px;line-height:18px}
+.ft-c{grid-column:11 / span 2}
+.ft-c p:last-child{max-width:19em;padding-top:4px;text-wrap:balance}
+.ft-n{grid-column:5 / span 2}
+.ft-s{grid-column:7 / span 2}
+.ft-o{grid-column:9 / span 2}
+.ft-a{grid-column:11 / span 2}
+/* the pages that show Contact in the footer: five groups, Contact last on the right */
+.ft-w .ft-n{grid-column:3 / span 2}
+.ft-w .ft-s{grid-column:5 / span 2}
+.ft-w .ft-o{grid-column:7 / span 2}
+.ft-w .ft-a{grid-column:9 / span 2}
+.ft li a{padding:4px 0;color:var(--ink);white-space:nowrap}
+.ft li a::after{bottom:4px}
+.ft-c a{color:var(--ink)}
+.ft .ro a{color:inherit}
+.ft a:hover{color:var(--gold)}
+.ft address{font-style:normal;padding-top:4px}
 
 /* ---------- the questionnaire ---------- */
 .q{position:fixed;inset:0;width:100vw;max-width:none;height:100vh;height:100dvh;max-height:none;margin:0;padding:0;border:0;background:var(--bg);color:var(--ink);overflow:hidden}
@@ -454,21 +458,21 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   .ab{display:block;padding-top:44px}
   .ab-h{margin-bottom:26px}
   .big{font-size:clamp(27px,7.3vw,48px);max-width:none}
-  .mail{font-size:9.25vw;margin-top:58px;padding-top:6px;padding-bottom:calc(.09em + 4px)}
-  .end-soc a{padding:16px 0}
-  .end-soc a::after{bottom:11px}
-  .end-row{display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding-top:22px}
-  .end-row .bk{display:none}
-  .end-row address{text-align:left;justify-self:start;align-self:flex-start;padding-top:8px}
-  .end-q{padding-top:26px}
-  .ft{display:block}
-  .ft a.ft-brand{display:block;min-height:0;padding:13px 0;margin-bottom:6px}
-  .ft ul{margin-bottom:0}
-  .ft a{display:inline-flex;align-items:center;min-height:44px;padding:0}
-  .ft a::after{bottom:13px}
-  .ft-brand::after{display:none}
-  .ft address{text-align:left;padding-top:8px}
-  .ft address br{display:inline}
+  .mail{font-size:9.25vw;margin-top:44px;padding-top:6px;padding-bottom:calc(.09em + 4px)}
+  .end-b{display:none}
+  .ft{grid-template-columns:max-content 1fr;column-gap:clamp(30px,11vw,96px);row-gap:34px;padding-top:30px;font-size:16px}
+  .ft-j{padding-top:44px}
+  .ft-g .ro{margin-bottom:6px}
+  .ft-n,.ft-w .ft-n{grid-column:1}
+  .ft-s,.ft-w .ft-s{grid-column:2}
+  .ft-a,.ft-w .ft-a{grid-column:1;order:1}
+  .ft-o,.ft-w .ft-o{grid-column:2;order:2}
+  .ft-c{grid-column:1 / -1;order:3}
+  .ft-brand{grid-column:1 / -1;order:9;padding:13px 0}
+  .ft li a{display:inline-flex;align-items:center;min-height:44px;padding:0}
+  .ft li a::after{bottom:10px}
+  .ft .ro a{padding:13px 0 5px;margin:-13px 0 -5px}
+  .ft .ro a::after{bottom:4px}
 
   .q-brand{border-right:0;padding-right:0}
   .q-count{padding-left:16px}
@@ -549,3 +553,15 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 /* the questionnaire (2026-12-22): the line that says what to write, and the line under question one */
 .q-ask{max-width:32em;font-size:clamp(16px,1.2vw,19px);line-height:1.45;padding-bottom:26px}
 .q-r .q-o~.q-note{margin-top:22px}
+/* the end of the page between phone and full desktop: the brand sits above the groups */
+@media (min-width:900px) and (max-width:1199px){
+  .ft{row-gap:34px}
+  .ft-brand{grid-column:1 / -1}
+  .ft-n{grid-column:1 / span 3}
+  .ft-s{grid-column:4 / span 3}
+  .ft-o{grid-column:7 / span 3}
+  .ft-a{grid-column:10 / span 3}
+  .ft-w{grid-template-columns:repeat(5,auto);justify-content:space-between}
+  .ft-w .ft-g{grid-column:auto}
+  .ft-c p:last-child{max-width:13.2em}
+}
