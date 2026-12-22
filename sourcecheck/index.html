@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Source Check: check the sources in a report</title>
+<meta name="description" content="Drop in a report. Source Check looks up every journal study it cites and shows you the ones that can’t be found or were printed wrong, with the proof.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src 'self' blob: data:; connect-src 'self' https://api.crossref.org https://api.openalex.org https://www.ebi.ac.uk https://api.datacite.org https://doi.org; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer"><meta name="theme-color" content="#ffffff">
+<link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32.png"><link rel="icon" type="image/png" sizes="48x48" href="/assets/favicon-48.png"><link rel="icon" type="image/png" sizes="192x192" href="/assets/icon-192.png"><link rel="apple-touch-icon" sizes="180x180" href="/assets/apple-touch-icon.png">
+<link rel="canonical" href="https://www.thesonset.com/sourcecheck/">
+<meta property="og:type" content="website"><meta property="og:site_name" content="Source Check"><meta property="og:url" content="https://www.thesonset.com/sourcecheck/"><meta property="og:title" content="Source Check: check the sources in a report"><meta property="og:description" content="Drop in a report. See which of the journal studies it cites can’t be found or were printed wrong, with the proof."><meta property="og:image" content="https://www.thesonset.com/sourcecheck/card.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="A source list with a mark beside every source: found, needs correcting, or can’t be found as printed."><meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="inter.woff" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="app.css">
+<body data-view="start" data-tab="findings">
+<main id="app">
+  <section id="panel" aria-label="Findings">
+    <header id="bar"><button id="home" type="button">Source Check</button><button id="more" class="quiet" type="button">Check another report</button></header>
+    <nav id="reports" aria-label="Reports" hidden></nav>
+    <div id="scroll">
+      <div id="head" aria-live="polite"><h1>Check the sources in a report</h1><p>Source Check looks up every journal study a report cites and shows you the ones that can’t be found or were printed wrong, with the proof.</p><noscript><p>Source Check runs inside your browser, so it needs JavaScript turned on.</p></noscript></div>
+      <div id="tabs" role="group" aria-label="View"><button type="button" data-tab="findings">Findings</button><button type="button" data-tab="report">Report</button></div>
+      <div id="list"></div>
+    </div>
+    <footer id="foot">Your report stays on this device. Only its source list is looked up, in public library indexes. Made by <a href="https://www.thesonset.com/">Sonset Inc.</a></footer>
+  </section>
+  <section id="desk" aria-label="The report"></section>
+</main>
+<section id="print"></section>
+<input id="file" type="file" accept=".pdf,.docx,application/pdf" multiple hidden>
+<script src="old.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>
