@@ -19,7 +19,7 @@ function printed(x){                                   // title, authors and yea
   if(x.t)return x.t;
   const raw=x.raw;
   let t=x.title||(raw.match(/[“"]([^”"]{12,})[”"]/)||raw.match(/\((?:19|20)\d\d[^)]*\)[.,:]?\s*(.+?[.?!])(?:\s|$)/)||[])[1]||'';
-  t=t.replace(/\s+/g,' ').replace(/[.,]$/,'').trim();
+  t=t.replace(/\s+/g,' ').replace(/[.,]$/,'').trim();if(raw.includes(t+'?'))t+='?';
   return x.t={title:t.length>8?t:raw.length>140?raw.slice(0,140).replace(/\s\S*$/,'')+'…':raw,who:t.length>8?[x.who,x.year].filter(Boolean).join(', '):'',full:t.length>8};
 }
 const work=h=>[people(h.authors||[]),h.year,h.journal].filter(Boolean).join(', ');
@@ -37,13 +37,15 @@ function proof(f){return f.kind==='link'?(f.title?['The link opens a different s
   :f.kind==='journal'?['The journal printed is different',`The record says ${esc((f.real||[])[0])}`]
   :f.kind==='withdrawn'?[esc(f.text),link(f.link,'Read the notice')]:[esc(f.text),'']}
 const SHORT={end:'wrong page',volume:'wrong volume',nobody:'authors not in that journal',link:'wrong link',page:'wrong page',title:'wrong title',author:'wrong authors',year:'wrong year',journal:'wrong journal',withdrawn:'withdrawn',list:'not in the journal’s record'};
-const reason=r=>/^(look|fix)$/.test(kind(r))?(r.facts.length?(r.hit?'Real study, ':'Not found, ')+r.facts.map(f=>SHORT[f.kind]||'').filter(Boolean).join(' and '):r.why.startsWith('The link works')?'The link works, but it can’t be read':'No index lists it'):'';
-const nofact=r=>r.why.startsWith('The link works')?['The link works, but what it opens can’t be read','Open the link and compare it with the report.']:['No index lists this study','It may still exist. Small and older journals are often missing from public indexes.'];
+const reason=r=>/^(look|fix)$/.test(kind(r))?(r.facts.length?(r.hit?'Real study, ':'Not found, ')+r.facts.map(f=>SHORT[f.kind]||'').filter(Boolean).join(' and '):r.doubt?'Found, but the records disagree':r.why.startsWith('The link works')?'The link works, but it can’t be read':'No index lists it'):r.unsure?'Not checked for withdrawal':'';
+const nofact=r=>r.doubt?['The library records disagree about this study','Each record disputes a different detail. Compare what the report prints with the study it matches.']:r.why.startsWith('The link works')?['The link works, but what it opens can’t be read','Open the link and compare it with the report.']:['No index lists this study','It may still exist. Small and older journals are often missing from public indexes.'];
 const right=r=>{const d=r.hit&&(r.hit.doi||(/doi\.org\/(10\..+)/.exec(r.hit.link||'')||[])[1]);return d&&r.facts.some(f=>f.kind==='link')?[['The right link',link('https://doi.org/'+d,d)]]:[]};
 const flat=t=>String(t||'').toLowerCase().replace(/[^\p{L}\d]/gu,'');
 // only the link was wrong and the title is the same: showing the study again would repeat what is already on screen
 const twice=x=>right(x).length&&x.facts.length===1&&flat(x.hit.title)===flat(printed(x).title);
-function lines(r){return r.facts.length?[...r.facts.map(proof),...right(r)]:kind(r)==='look'?[nofact(r)]:kind(r)==='again'?[r.hit?['The study was found, but a library index did not answer','Its details could not be compared. Check the report again in a few minutes.']:['A library index did not answer','Check the report again in a few minutes.']]:[]}
+const NOWD=['Could not check if this study was withdrawn','A library index did not answer. Check the report again in a few minutes.'];
+function lines(r){const l=told1(r);return r.unsure&&!r.again?[...l,NOWD]:l}
+function told1(r){return r.facts.length?[...r.facts.map(proof),...right(r)]:kind(r)==='look'?[nofact(r)]:kind(r)==='again'?[r.hit?['The study was found, but a library index did not answer','Its details could not be compared. Check the report again in a few minutes.']:['A library index did not answer','Check the report again in a few minutes.']]:[]}
 
 /* ---------- reports ---------- */
 function add(name,data){
@@ -85,7 +87,7 @@ function hear(r,e){
   else if(e.kind==='closer')r.left=e.left;
   else if(e.kind==='end')r.state='done';
   else if(e.kind==='error')throw{told:e.text};
-  soon()}
+  name();soon()}
 function finish(r){
   r.ask=r.state==='fail'||!r.x.length;                                    // nothing could be read: the page becomes the place to paste the list
   if(r.ask){r.blank?.remove();r.blank=paper();r.doc.append(r.blank)}
@@ -105,7 +107,7 @@ function detail(r,x){
   const k=kind(x),L=lines(x),uses=x.uses||[];let h='';
   if(L.length)h+=`<dl>${L.map(([a,b])=>`<dt>${a}</dt>${b?`<dd>${b}</dd>`:''}`).join('')}</dl>`;
   if(k==='skip')h+=`<p>${esc(x.why)}. Source Check only looks up journal articles.</p>`;
-  if(x.hit&&!twice(x))h+=`${k==='found'?'':'<h3>The study it matches</h3>'}<p><strong>${link(x.hit.link,x.hit.title)}</strong><br>${esc(work(x.hit))}</p>`;
+  if(x.hit&&!twice(x))h+=`${k==='found'&&!L.length?'':'<h3>The study it matches</h3>'}<p><strong>${link(x.hit.link,x.hit.title)}</strong><br>${esc(work(x.hit))}</p>`;
   if(x.meant)h+=`<h3>${x.meant.sure?'Likely the right source':'Possible match'}</h3><p><strong>${link(x.meant.link,x.meant.title)}</strong><br>${esc(work(x.meant))}</p><p>Confirm it before using it.</p>`;
   if(uses.length)h+=`<h3>Where the report relies on it</h3>${uses.map(u=>`<blockquote>${u.page&&r.pages?`<strong>Page ${u.page}.</strong> `:''}${esc(u.text)}</blockquote>`).join('')}`;
   if(!printed(x).full||k==='skip')h+=`<h3>As printed</h3><p>${esc(x.raw)}</p>`;
@@ -142,24 +144,31 @@ function tick(r,x){
 
 /* ---------- summary ---------- */
 function counts(r){const c={};for(const[k]of GROUPS)c[k]=by(r,k).length;c.all=c.flag+c.fix+c.look+c.found+c.again;return c}
+const unsure=r=>r.x.filter(x=>x.unsure&&!x.again).length;
 function told(r){
-  const c=counts(r),skip=c.skip?c.skip===1?' The other one is not a journal article, so it wasn’t checked.':` The other ${num(c.skip)} are not journal articles, so they weren’t checked.`:'';
+  const c=counts(r),w=unsure(r),late=w?` ${w===1?'One study':num(w)+' studies'} could not be checked for withdrawal, because a library index did not answer.`:'',skip=c.skip?c.skip===1?' The other one is not a journal article, so it wasn’t checked.':` The other ${num(c.skip)} are not journal articles, so they weren’t checked.`:'';
   if(!r.x.length)return['No source list found','Source Check reads the list under a heading such as References, Sources or Bibliography. This report has none it can read. You can paste the list instead.'];
   if(!c.all)return['No journal articles to check',`This report lists ${s(r.x.length,'source')}, and none of them are journal articles. Source Check only looks up journal articles.`];
   const rest=[c.found&&`${num(c.found)} found`,c.flag&&c.fix&&`${num(c.fix)} ${c.fix===1?'needs':'need'} correcting`,(c.flag||c.fix)&&c.look&&`${num(c.look)} to check by hand`].filter(Boolean).join(', ');
-  const p=c.flag||c.fix||c.look||c.again?c.again?`${num(c.all-c.again)} of ${s(c.all,'journal source')} checked: ${rest||'none found'}. ${c.again===1?'One':num(c.again)} could not be checked, because a library index did not answer.`:`${s(c.all,'journal source')} checked: ${rest||'none found'}.`:c.all===1?'The one journal source was found, and its details match.':`${c.all===2?'Both':'All '+num(c.all)} journal sources were found, and the details match.`;
-  return[c.flag?`${s(c.flag,'source')} can’t be found as printed`:c.fix?`${s(c.fix,'source needs','sources need')} correcting`:c.look?`${s(c.look,'source')} to check by hand`:c.again?`${s(c.again,'source')} could not be checked`:'Nothing flagged',p+skip]}
+  const p=c.flag||c.fix||c.look||c.again?c.again?`${num(c.all-c.again)} of ${s(c.all,'journal source')} checked: ${rest||'none found'}. ${c.again===1?'One':num(c.again)} could not be checked, because a library index did not answer.`:`${s(c.all,'journal source')} checked: ${rest||'none found'}.`:c.all===1?'The one journal source was found.':`${c.all===2?'Both':'All '+num(c.all)} journal sources were found.`;
+  return[c.flag?`${s(c.flag,'source')} can’t be found as printed`:c.fix?`${s(c.fix,'source needs','sources need')} correcting`:c.look?`${s(c.look,'source')} to check by hand`:c.again?`${s(c.again,'source')} could not be checked`:'Nothing flagged',p+late+skip]}
+/** The tab's name shows how far the check is, for a visitor who is working in another tab. */
+const TITLE=document.title;
+function name(){
+  const r=R.find(r=>r.state==='run'),end=' (Source Check)',of=R.length>1?`, report ${R.indexOf(r)+1} of ${R.length}`:'';
+  if(!r&&R.some(r=>r.state==='wait'))return;                              // the next report starts at once: not done yet
+  document.title=r?(r.todo?`${num(r.done)} of ${num(r.todo)} checked`:'Reading the report')+of+end:now&&R.length>1?`Done: ${R.length} reports`+end:now&&now.state==='done'?'Done: '+plain(told(now)[0])+end:now&&now.state==='fail'?'Not checked'+end:TITLE}
 function paint(){
-  const v=now?(now.state==='done'||now.state==='fail'?'done':'run'):'start';body.dataset.view=now?.ask?'ask':v;
+  name();const v=now?(now.state==='done'||now.state==='fail'?'done':'run'):'start';body.dataset.view=now?.ask?'ask':v;
   const nav=$('#reports');nav.hidden=R.length<2||!now;
   if(!nav.hidden){nav.innerHTML='';for(const r of R){const c=counts(r),t=r.state==='wait'?'Waiting':r.state==='run'?(r.todo?`${r.done} of ${r.todo}`:'Reading'):r.state==='fail'?'Not read':c.flag?`${c.flag} can’t be found`:c.fix?`${c.fix} ${c.fix===1?'needs':'need'} correcting`:c.look?`${c.look} to check by hand`:c.again?`${c.again} could not be checked`:!r.x.length?'No source list':c.all?'Nothing flagged':'No journal articles';const b=el(`<button type="button" aria-current="${r===now}"><b>${esc(r.name)}</b><span class="${c.flag&&r.state==='done'?'flag':''}">${t}</span></button>`);b.onclick=()=>show(r);nav.append(b)}}
   if(!now)return;const r=now,H=$('#head');for(const[k]of GROUPS){const g=r.groups[k],n=by(r,k).length;g.hidden=!n;$('em',g).textContent=num(n)}
   let h='';
   if(r.state==='wait')h='<h1>Waiting its turn</h1><p>Reports are checked one at a time.</p>';
-  else if(r.state==='run'){const c=counts(r),n=r.todo;h=n===undefined?'<h1>Reading the report</h1>':`<h1>Checking ${s(n,'source')}</h1><p>${r.done>=n?'All looked up. Checking for withdrawn studies.':r.left?`${num(r.done)} done. ${n-r.done===1?'The last one needs':`The last ${num(n-r.done)} need`} a slower, closer look. Keep this page open. It can take several minutes.`:`${num(r.done)} done.`}${c.flag?` ${num(c.flag)} can’t be found so far.`:''}</p>`;
+  else if(r.state==='run'){const c=counts(r),n=r.todo;h=n===undefined?'<h1>Reading the report</h1>':`<h1>Checking ${s(n,'source')}</h1><p>${r.done>=n?'All looked up. Checking for withdrawn studies.':r.left?`${num(r.done)} done. ${n-r.done===1?'The last one needs':`The last ${num(n-r.done)} need`} a slower, closer look. Keep this page open. It can take several minutes.${innerWidth>900?' The tab’s name shows the progress.':''}`:`${num(r.done)} done.`}${c.flag?` ${num(c.flag)} can’t be found so far.`:''}</p>`;
     h+=`<div class="track" role="progressbar" aria-valuemin="0" aria-valuemax="${n||1}" aria-valuenow="${r.done}"><i></i></div><div class="row"><button type="button" class="plain" data-do="stop">Stop</button></div>`}
   else if(r.state==='fail')h=`<h1>This report wasn’t checked</h1><p>${esc(r.error)}</p><div class="row"><button type="button" class="main" data-do="file">Choose another file</button>${r.ask?'<button type="button" class="plain" data-do="list" disabled>Check pasted list</button>':''}</div>`;
-  else{const[a,b]=told(r);h=`<h1>${a}</h1><p>${b}</p><div class="row">${r.x.length?`<button type="button" class="main" data-do="pdf">Save as PDF</button><button type="button" class="plain" data-do="csv">Spreadsheet</button>`:`<button type="button" class="main" data-do="list" disabled>Check pasted list</button><button type="button" class="plain" data-do="file">Choose another file</button>`}${counts(r).again?'<button type="button" class="plain" data-do="again">Check again</button>':''}</div>`}
+  else{const[a,b]=told(r);h=`<h1>${a}</h1><p>${b}</p><div class="row">${r.x.length?`<button type="button" class="main" data-do="pdf">Save as PDF</button><button type="button" class="plain" data-do="csv">Spreadsheet</button>`:`<button type="button" class="main" data-do="list" disabled>Check pasted list</button><button type="button" class="plain" data-do="file">Choose another file</button>`}${counts(r).again||unsure(r)?'<button type="button" class="plain" data-do="again">Check again</button>':''}</div>`}
   const old=$('.track i',H),was=old&&old.style.transform;if(H.dataset.h!==h){H.innerHTML=h;H.dataset.h=h}ready();
   const bar=$('.track i',H);if(bar){if(was)bar.style.transform=was;const to=`scaleX(${r.todo?r.done/r.todo:0})`;requestAnimationFrame(()=>bar.style.transform=to)}}
 function show(r){

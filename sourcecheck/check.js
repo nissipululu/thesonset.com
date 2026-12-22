@@ -121,7 +121,7 @@ async function opens(dois){
     if(s===200)for(const w of JSON.parse(b).results){const x=shape(w);if(x.doi)OPENS.set(x.doi.toLowerCase(),{...x,retracted:!!w.is_retracted})}}
   D=D.filter(d=>!OPENS.has(d)&&!d.includes('"'));
   await each(3,FROM(D,40),async l=>{const[s,b]=await get(`${EPMC}resultType=core&pageSize=100&query=${quote(l.map(d=>`DOI:"${d}"`).join(' OR '))}`,2);   // what is left goes to Europe PMC
-    if(s===200)for(const w of JSON.parse(b).resultList.result){if(!w.doi||!w.title)continue;const j=(w.journalInfo||{}).journal||{};
+    if(s===200)for(const w of rowsof(b)||[]){if(!w.doi||!w.title)continue;const j=(w.journalInfo||{}).journal||{};
       OPENS.set(w.doi.toLowerCase(),{index:'Europe PMC',title:roff(w.title,'.'),authors:((w.authorList||{}).author||[]).slice(0,80).map(a=>a.lastName||a.collectiveName||a.fullName||''),journal:j.title||'',year:w.pubYear,doi:w.doi,type:'article',link:'https://doi.org/'+w.doi,retracted:pulled(w)})}})}
 /** Up to ten titles in one request. Returns what came back, and whether everything that matched fits in it. */
 async function many(ph){const[s,b]=await get(`https://api.openalex.org/works?per-page=100&select=${WORKS}&filter=title.search:${quote('('+ph.map(p=>`"${p}"`).join(' OR ')+')')}`);if(s!==200)return[[],false];const d=JSON.parse(b);return[d.results.map(shape),d.meta.count<=100]}
@@ -184,7 +184,7 @@ function dois(raw){
 async function bydoi(d){
   let[s,b]=await get('https://doi.org/api/handles/'+quote(d));if(s===404)return false;          // the quick question first: does this link exist at all?
   [s,b]=await get('https://api.crossref.org/works/'+quote(d));
-  if(s===200){const i=JSON.parse(b).message,y=yearof(i),pp=i['published-print']||((y||9999)<1995?i.issued:null)||{};return{index:'Crossref',title:one0(i.title),authors:(i.author||[]).map(a=>a.family||a.name||''),journal:one0(i['container-title']),year:y,print:(pp['date-parts']||[[null]])[0]?.[0]??null,link:'https://doi.org/'+d}}
+  if(s===200){const i=JSON.parse(b).message,y=yearof(i),pp=i['published-print']||(i['journal-issue']||{})['published-print']||((y||9999)<1995?i.issued:null)||{};return{index:'Crossref',title:one0(i.title),authors:(i.author||[]).map(a=>a.family||a.name||''),journal:one0(i['container-title']),year:y,print:(pp['date-parts']||[[null]])[0]?.[0]??null,link:'https://doi.org/'+d}}
   if(s!==404)return null;
   [s,b]=await get('https://doi.org/api/handles/'+quote(d));
   if(s===200){
@@ -193,8 +193,8 @@ async function bydoi(d){
     return{index:'doi.org',title:'',authors:[],journal:'',year:null,link:'https://doi.org/'+d}}  // exists, other registry
   return s===404?false:null}
 const WD=re(r_`[A-Za-z][A-Za-z’'-]{3,}`),WD2=re(r_`[^\W\d_][\w’'-]*`),INI=re(r_`\s+[A-Z]{1,4}\.?$`);
-const hits=b=>JSON.parse(b).resultList.result.map(i=>({index:'Europe PMC',title:i.title||'',authors:(i.authorString||'').split(',').filter(a=>off(a,' .')).map(a=>INI.sub('',off(a,' .'))),journal:i.journalTitle||'',year:i.pubYear,doi:i.doi,link:`https://europepmc.org/article/${i.source}/${i.id}`}));
-async function epmc(raw){const w=WD.all(LINK.sub(' ',raw)).map(m=>m[0]).slice(0,26),[s,b]=await get(`${EPMC}pageSize=8&query=${quote(w.slice(2,16).join(' '))}`);return s===200?hits(b):null}
+const rowsof=b=>(JSON.parse(b).resultList||{}).result,hits=b=>rowsof(b)?.map(i=>({index:'Europe PMC',title:i.title||'',authors:(i.authorString||'').split(',').filter(a=>off(a,' .')).map(a=>INI.sub('',off(a,' .'))),journal:i.journalTitle||'',year:i.pubYear,doi:i.doi,link:`https://europepmc.org/article/${i.source}/${i.id}`}));
+async function epmc(raw){const w=WD.all(LINK.sub(' ',raw)).map(m=>m[0]).slice(0,26);if(w.length<3)return[];const[s,b]=await get(`${EPMC}pageSize=8&query=${quote(w.slice(2,16).join(' '))}`);return s===200?hits(b):null}
 const NOLINK=re(r_`https?://\S+|doi:?\s*\S+`),TITLES=[[2,re(r_`[“\"‘]([^”\"]{9,280}?)[,.?!]?[”\"’](?=[\s.,;]|$)`)],[2,re(r_`\((?:19|20)\d\d[^)]{0,18}\)[.,:]?\s*(“[^”]{3,60}”[?!.]\s.{8,250}?)[.?!](?=\s|$)`)],[2,re(r_`\((?:19|20)\d\d[^)]{0,18}\)[.,:]?\s*(.{12,300}?)[.?!](?=\s|$)`)],[3,re(r_`[.,]\s(?:19|20)\d\d[a-z]?\.\s+(.{12,300}?)[.?!](?=\s|$)`)],[3,re(r_`(?:et al|\b[A-Z]{1,3})\.\s+([A-Z].{12,300}?)[.?!](?=\s|$)`)]];
 /** The title, from the common styles: in quotes, after (2016), after 2016., or after the author list. */
 export function titleof(raw){const r=NOLINK.sub(' ',raw);for(const[n,p]of TITLES){const m=p.search(r);if(m&&split(m[1]).length>=n&&/[A-Za-z]{4}/.test(m[1]))return strip(m[1])}return null}
@@ -341,7 +341,7 @@ async function meant(raw){
     if(sc>=.4)o.set(i.link.toLowerCase(),{score:Number(sc.toFixed(2)),title:i.title,authors:au.slice(0,6),journal:i.journal,year:i.year,link:i.link})};
   const W=uniq(split(norm(body)).filter(w=>k.has(w.slice(0,6)))).slice(0,9),sure=()=>[...o.values()].some(x=>x.score>=.65);
   let[s,b]=await get(`${EPMC}pageSize=50&query=${quote(`AUTH:"${a}" AND PUB_YEAR:[${y-1} TO ${y+1}] AND TITLE:(${W.map(w=>`"${w}"`).join(' OR ')})`)}`);
-  if(s===200)for(const i of hits(b))weigh({...i,year:+(i.year||0),link:i.doi?'https://doi.org/'+i.doi:i.link});if(sure())return top();
+  if(s===200)for(const i of hits(b)||[])weigh({...i,year:+(i.year||0),link:i.doi?'https://doi.org/'+i.doi:i.link});if(sure())return top();
   [s,b]=await get(`https://api.openalex.org/works?per-page=50&select=${WORKS}&filter=raw_author_name.search:${quote(norm(a))},publication_year:${y-1}-${y+1},title.search:${quote('('+W.join(' OR ')+')')}`);
   if(s===200)JSON.parse(b).results.forEach(i=>weigh(shape(i)));if(sure())return top();
   for(const q of[W.join(' '),second?second[1]:'']){
@@ -467,14 +467,17 @@ function uses(P,raw,first,n){
 
 /* ---------- one source, one answer ---------- */
 const DOIEND=re(r_`10\.\d{4,9}/\S+$`),DOIIN=re(r_`10\.\d{4,9}/\S+`);
-/** Was a study that was found later withdrawn? OpenAlex marks them, Crossref gives the notice and its date. */
+/** Was a study that was found later withdrawn? OpenAlex marks them, Crossref gives the notice and its date. unsure: nobody answered. */
 async function withdrawn(out){
   const D=new Map;out.forEach((r,i)=>{const h=r?.hit,m=h&&DOIIN.search(h.doi||h.link);if(m&&!m[0].includes(',')){const d=m[0].toLowerCase();D.has(d)?D.get(d).push(i):D.set(d,[i])}});
-  await opens([...D.keys()]);const left=[...D.keys()].filter(d=>(OPENS.get(d)||{retracted:true}).retracted),K=[],bad=new Map;
+  await opens([...D.keys()]);const left=[...D.keys()].filter(d=>(OPENS.get(d)||{retracted:true}).retracted),bad=new Map;let K=[];
   for(const l of FROM(left,40)){const good=new Set,[s,b]=await get(`${EPMC}resultType=core&pageSize=100&query=${quote(l.filter(d=>!d.includes('"')).map(d=>`DOI:"${d}"`).join(' OR '))}`,2);   // Europe PMC clears most of the rest, forty at a time
-    if(s===200)for(const x of JSON.parse(b).resultList.result)if(x.doi&&!pulled(x))good.add(x.doi.toLowerCase());K.push(...l.filter(d=>!good.has(d)))}
-  for(const d of K){const[s,b]=await get('https://api.crossref.org/works/'+quote(d),2),u=s===200?(JSON.parse(b).message['updated-by']||[]).filter(z=>['retraction','withdrawal','removal'].includes(z.type)):[];if(u.length)bad.set(d,u[0])}
-  return[...bad].flatMap(([d,u])=>D.get(d).map(i=>[i,{year:u.updated['date-parts'][0][0],link:'https://doi.org/'+u.DOI}]))}
+    if(s===200)for(const x of rowsof(b)||[])if(x.doi&&!pulled(x))good.add(x.doi.toLowerCase());K.push(...l.filter(d=>!good.has(d)))}
+  for(let n=0;n<2;n++){const quiet=[];let no=0;                 // who did not answer is asked once more at the end
+    for(const d of K){if(no>2){quiet.push(d);continue}          // three silences in a row: stop asking, and say so
+      const[s,b]=await get('https://api.crossref.org/works/'+quote(d),2),u=s===200?(JSON.parse(b).message['updated-by']||[]).filter(z=>['retraction','withdrawal','removal'].includes(z.type)):[];no=s===200||s===404?0:no+1;if(no)quiet.push(d);if(u.length)bad.set(d,u[0])}
+    K=quiet}
+  return[...bad].flatMap(([d,u])=>D.get(d).map(i=>[i,{year:u.updated['date-parts'][0][0],link:'https://doi.org/'+u.DOI}])).concat(K.flatMap(d=>D.get(d).map(i=>[i,{unsure:true}])))}
 /** Old records are often typed in capitals. BEHAVIORAL STUDY becomes Behavioral study. */
 function calm(t){t=strip(unescape(unescape(t||'').replace(TAG,'')));if(t.endsWith('.')&&!t.endsWith('..'))t=t.slice(0,-1);return isupper(t)&&t.includes(' ')?t.slice(0,1)+t.slice(1).toLowerCase():t}
 const slim=h=>({title:calm(h.title),authors:(h.authors||[]).filter(Boolean).map(a=>isupper(a)&&a.length>3?titled(a):a).slice(0,4),journal:unescape(h.journal||''),year:h.year??null,doi:h.doi??null,link:h.link});
@@ -489,10 +492,10 @@ export function differs(raw,h,early){
   if(h.year&&Y.length&&!odd&&ART.test(b)&&!book&&!PRESS.test(b)&&(Math.min(...Y)-h.year>2||(early||h.print===h.year)&&h.year-Math.max(...Y)>2))o.push({kind:'year',text:'The year printed is different',title:null,real:[String(h.year)],link:h.link});
   if(odd&&!o.length&&!PREPRINT.test(R+' '+norm(J))&&!book)o.push({kind:'journal',text:'The journal printed is different',title:null,real:[unescape(h.journal)],link:h.link});
   return o}
-/** A detail is only called wrong when the publisher's own record for that study says so too. null: a detail does not fit, and that record did not answer. */
+/** A detail is only called wrong when the publisher's own record for that study says so too. null: a detail does not fit, and that record did not answer. Marked doubt: each of the two records disputes a detail, but not the same one. */
 async function agreed(raw,h){
   const D=differs(raw,h,true);if(!D.length)return D;const d=DOIEND.search(h.doi||h.link||''),b=d?await bydoi(d[0]):false;if(b===null)return null;
-  if(!b||!b.title)return differs(raw,{...h,journal:''});const K=new Set(differs(raw,{...b,type:h.type}).map(x=>x.kind));return D.filter(x=>K.has(x.kind))}
+  if(!b||!b.title)return differs(raw,{...h,journal:''});const K=new Set(differs(raw,{...b,type:h.type}).map(x=>x.kind)),both=D.filter(x=>K.has(x.kind));return both.length||!K.size?both:D.map(x=>({...x,doubt:true}))}
 const NOTJ=re(r_`\d{3}|:|https?`);function printedin(raw){const c=cite(raw),j=c&&c.journal;return j&&j.length>2&&j.length<90&&!NOTJ.test(j)?j:null}
 const PLAINJ=new Set(['the','of','and','in','for','on','a','an','de','la','et','international','journal','j','int']),LITTLE=new Set(['of','and','the','in','for']);
 /** The same journal, allowing short forms (J Autism Dev Disord), a dropped subtitle and small slips. */
@@ -503,6 +506,9 @@ function samejournal(a,b){
 const WEB=re(r_`https?://|www\.|\[internet\]`,'i'),PG=re(r_`Page (\d+) of that volume is inside "(.*)" \(pages (\d+) to (\d+)\)$`,'s'),LS=re(r_`Not among the (\d+) pieces (.*) printed from (\d+) to (\d+)$`),lower=s=>s[0].toLowerCase()+s.slice(1);
 /** An unanswered question is never read as "it matches", and never as "it is wrong". */
 const UNREAD={state:'look',why:'The study was found, but a library index did not answer',again:true};
+// two records that dispute different details: neither "it matches" nor "it is wrong" can be said
+const DOUBT={state:'look',why:'The study was found, but the library records disagree about it',doubt:true};
+function settle(r,D){Object.assign(r,!D?UNREAD:D[0]?.doubt?DOUBT:D.length?{state:'look',why:'The study is real, but '+lower(D[0].text),facts:D}:{})}
 export async function judge(x,v){
   if(!v){const c={...x};v=await quick(c)||await slow(c)}const k=v.verdict,r={page:x.page,raw:x.raw,facts:[],meant:null,hit:null,state:'found',why:''},st=v.doi_state,dh=v.doi_hit;
   if(k==='not a journal article')return{...r,state:'skip',why:'Not a journal article'};
@@ -511,9 +517,9 @@ export async function judge(x,v){
     r.hit=slim(v.hit);let D=await agreed(x.raw,v.hit);
     if(D?.length){                                               // the same paper can be printed twice: is there a record that fits exactly?
       const t=titleof(x.raw);let quiet=false;
-      for(const q of[()=>t?eptitle(t):[],()=>crossref(x.raw,8)]){const a=await q(),it=(a||[]).find(h=>ok(h,x.raw)[1]&&D.every(d=>d.kind==='author'?(h.authors||[]).length:h[d.kind])&&!differs(x.raw,h,true).length);if(it){r.hit=slim(it);D=[];break}if(!a)quiet=true}
+      for(const q of[()=>t?eptitle(t):[],()=>crossref(x.raw,8)]){const a=await q(),it=(a||[]).find(h=>ok(h,x.raw)[1]&&!(String(h.type).includes('book')&&printedin(x.raw))&&D.every(d=>d.kind==='author'?(h.authors||[]).length:h[d.kind])&&!differs(x.raw,h,true).length);if(it){r.hit=slim(it);D=[];break}if(!a)quiet=true}
       if(D.length&&quiet)D=null}
-    if(!D)Object.assign(r,UNREAD);else if(D.length)Object.assign(r,{state:'look',why:'The study is real, but '+lower(D[0].text),facts:D});
+    settle(r,D);
     const o=DOIEND.search(v.hit.doi||v.hit.link||''),own=!!o&&dois(x.raw).some(c=>c.toLowerCase()===o[0].toLowerCase());   // the printed link is the study's own, by the index's word
     if((st==='does not exist'||st==='belongs to something else'&&!own)&&!(dh&&(dh.inside||0)>=.6))Object.assign(r,{state:'look',why:'The study is real, but the link is wrong',facts:[...r.facts,{kind:'link',text:st==='does not exist'?'The link does not exist':'The link opens a different paper',title:dh?slim(dh).title:null,link:'https://doi.org/'+v.doi}],again:false});
     else if(st==='not answered'&&!r.facts.length){if(!own)Object.assign(r,UNREAD)}   // the printed link could not be opened, and the study's own link is another one
@@ -523,8 +529,7 @@ export async function judge(x,v){
   if(!Object.keys(F).length&&!c&&!x.doi&&(WEB.test(x.raw)||x.where==='foot'))return{...r,state:'skip',why:'A web page or report, not a journal article'};
   if(j?.silent)return{...r,state:'look',why:'A library index did not answer',again:true};
   if(j?.there){
-    const i=j.there,h={title:one0(i.title),authors:(i.author||[]).map(a=>a.family||''),journal:j.name,year:yearof(i)||c.year,link:'https://doi.org/'+i.DOI};r.hit=slim(h);const D=j.title_fits?await agreed(x.raw,h):[];
-    if(!D)Object.assign(r,UNREAD);else if(D.length)Object.assign(r,{state:'look',why:'The study is real, but '+lower(D[0].text),facts:D});
+    const i=j.there,h={title:one0(i.title),authors:(i.author||[]).map(a=>a.family||''),journal:j.name,year:yearof(i)||c.year,link:'https://doi.org/'+i.DOI};r.hit=slim(h);settle(r,j.title_fits?await agreed(x.raw,h):[]);
     if(!j.title_fits)Object.assign(r,{state:'look',why:'The study is real, but the title printed is different',facts:[{kind:'title',text:'The title printed is different',title:r.hit.title,link:h.link}]});
     return r}
   for(const kind of['link','page','end','volume','list','nobody']){
@@ -562,7 +567,7 @@ export async function check(name,t,say=()=>{},workers=6){
     let got=null;if(X[i].doi)await links;else got=await seen;const v=await quick(X[i],got);
     if(v)put(i,await judge(R[i],v));else{const q={i,done:false};todo.push(q);q.p=late(()=>safe(i,async()=>put(i,await judge(R[i],await slow(X[i]))))).then(()=>q.done=true)}}));
   say({kind:'closer',left:count(todo,q=>!q.done)});await Promise.all(todo.map(q=>q.p));
-  for(const[i,w]of await withdrawn(out)){const r=out[i];r.facts.push({kind:'withdrawn',text:`The study was withdrawn in ${w.year}`,title:null,link:w.link});if(r.state!=='flag')Object.assign(r,{state:'look',why:`The study was withdrawn in ${w.year}`,uses:uses(P,r.raw,first,R[i].num)});say({kind:'ref',...r})}
+  for(const[i,w]of await withdrawn(out).catch(()=>out.flatMap((r,i)=>r?.hit?[[i,{unsure:true}]]:[]))){const r=out[i];if(w.unsure){r.unsure=true;say({kind:'ref',...r});continue}r.facts.push({kind:'withdrawn',text:`The study was withdrawn in ${w.year}`,title:null,link:w.link});if(r.state!=='flag')Object.assign(r,{state:'look',why:`The study was withdrawn in ${w.year}`,uses:uses(P,r.raw,first,R[i].num)});say({kind:'ref',...r})}
   say({kind:'end',...head});return{...head,refs:out}}
 export const inner={quick,slow,opens,ahead,dois,withdrawn,sources,join,plain,journal,meant,squash,strip,splitlines,uses,cited};
 export function forget(){MEM.clear();OPENS.clear();SPENT.clear()}
