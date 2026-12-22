@@ -281,14 +281,15 @@ async function anyyear(j,raw,fit){
     const k=one0(x.title),s=await fit(k,x),S=new Set((x.author||[]).flatMap(a=>split(norm(a.family||'')))),both=N.filter(n=>S.has(n)).length;
     if(s>=.9&&(words(k)>=5||both)||s>=.6&&words(k)>=5&&N.length&&both>=Math.min(2,N.length))return[x,s]}
   return null}
-/** Is one of this article's authors named in the source? */
-async function same(x,raw){
-  if(!('author'in x)){const d=x.DOI?await bydoi(x.DOI):false;if(d===null&&x.DOI)return true;x.author=((d||{}).authors||[]).map(a=>({family:a}))}   // no answer: never count it against the source
-  return!(x.author||[]).length||x.author.slice(0,6).some(w=>norm(w.family).length>2&&norm(raw).includes(norm(w.family)))}
+/** Is one of this article's authors named in the source? names: the source's words without its title and journal, so "Row" is not found in "borrowed". null: its record did not answer, so nobody can say. */
+async function same(x,names){
+  if(!('author'in x)){const d=x.DOI?await bydoi(x.DOI):false;if(d===null)return null;x.author=((d||{}).authors||[]).map(a=>({family:a}))}
+  return!(x.author||[]).length||x.author.slice(0,6).some(w=>norm(w.family).length>2&&names.includes(` ${norm(w.family)} `))}
 /** How much of this piece's title is printed in the source? One much shorter than the title printed ("Discussion") only counts when its author is printed too. */
-async function fits(t,x,text,raw,size){
+async function fits(t,x,text,names,size,quiet){
   const s=inside(t,text);if(s<.6||sq(t).length>=.6*size)return s;if(!x.DOI)return Math.min(s,.75);   // no record to ask for its author: not the study, and nothing against the source either
-  return await same(x,raw)&&(x.author||[1]).length?s:0}                                             // a heading has no author on record
+  const k=await same(x,names);if(k===null){quiet.on=true;return Math.min(s,.75)}                      // no answer: the same
+  return k&&(x.author||[]).length?s:0}                                                                 // a heading has no author on record
 const NUMS=re(r_`\d+$`),VOLS=re(r_`\d{1,4}$`);
 export async function facts(v,every){
   const F={},st=v.doi_state,raw=v.raw;
@@ -300,23 +301,25 @@ export async function facts(v,every){
   if(!whole&&n&&n>=30){const t=titleof(raw);A=t?await within(j.issn,'query.bibliographic='+quote(clip(t,250))):null}   // too large to list: ask its records for this title, any year
   if(!(A||[]).length)return[F,c,{...j,n:0}];
   const own=new Set([j.title,c.journal].flatMap(z=>[norm(z),nothe(norm(z))]));A=A.filter(x=>!own.has(norm(one0(x.title))));if(!A.length)return[F,c,{...j,n:0}];   // the journal's own record is not an article
-  const at=raw.lastIndexOf(c.journal),text=at<0?raw:raw.slice(0,at)+' '+raw.slice(at+c.journal.length),size=sq(titleof(raw)||'').length,fit=(t,x)=>fits(t,x,text,raw,size);
+  const at=raw.lastIndexOf(c.journal),text=at<0?raw:raw.slice(0,at)+' '+raw.slice(at+c.journal.length),title=titleof(raw)||'',names=` ${norm(text.replace(title,' '))} `,size=sq(title).length,quiet={on:false},fit=(t,x)=>fits(t,x,text,names,size,quiet);
   let T=A.map(x=>[one0(x.title),x]);const G=grams(text);let N=T.filter(t=>could(t[0],G));if(!N.length)N=T.slice(0,1);
   let bi=-1,top;for(const t of N){const s=await fit(...t);if(s>bi){bi=s;top=t}}if(whole)n=A.length;
   const info={name:j.title,printed:c.journal,n,best:top[0],best_inside:bi,more:{}},more=info.more,name=unescape(j.title);
   if(n>=30&&bi<.75)F.list=`Not among the ${n} pieces ${j.title} printed from ${y-1} to ${y+1}`;
-  if(bi>=.9&&(split(norm(top[0])).length>=5||await same(top[1],raw)))info.there=top[1];              // a short title ("Book reviews") needs its author too
+  if(bi>=.9){const k=split(norm(top[0])).length>=5||await same(top[1],names);if(k)info.there=top[1];else if(k===null)quiet.on=true}   // a short title ("Book reviews") needs its author too
   const q=NUMS.match(c.page||'')?+c.page:null,past=y<new Date().getFullYear(),V_=x=>String(x.volume||'');
   if(q!==null&&whole&&'list'in F&&past&&!info.there){                                              // an issue can hold articles that went online up to four years before it was printed
     const B=((await printed(j.issn,y-3,j.years))[0]||[]).filter(x=>V_(x)===c.volume),U=B.map(x=>[one0(x.title),x]);A=A.concat(B);T=T.concat(U);
     for(const[t,x]of U){const s=await fit(t,x);if(s>=.75)delete F.list;if(s>=.9){info.there=x;break}}}
   if(q!==null){
-    const here=x=>String(x.volume)===c.volume&&(!c.issue||!x.issue||String(x.issue)===c.issue),steady=runs(T.map(t=>t[1]).filter(here));
-    for(const[t,x]of T){const g=span(x);if(!g||!here(x))continue;const[a,z]=g;
-      if(a===q&&await same(x,raw)){info.there=x;break}                                             // it starts on that very page: same article, another title
-      if(steady&&a<=q&&q<=z&&await fit(t,x)<.6){F.page=`Page ${q} of that volume is inside "${t}" (pages ${a} to ${z})`;break}}}
+    const here=x=>String(x.volume)===c.volume&&(!c.issue||!x.issue||String(x.issue)===c.issue),P=T.filter(t=>here(t[1])),steady=runs(P.map(t=>t[1])),first=t=>span(t[1])?.[0]===q;let hold=false;
+    if(!info.there&&(q>1||steady))for(const[,x]of P.filter(first)){const k=await same(x,names);     // where every article starts at page 1, the page says nothing
+      if(k&&(x.author||[]).length){info.there=x;hold=true;break}                                    // it starts on that very page and names the same author: same article, another title
+      if(k!==false)hold=true;if(k===null)quiet.on=true}                                             // no answer, or no author on record: neither for nor against the source
+    if(steady&&!hold)for(const[t,x]of[...P.filter(first),...P.filter(t=>!first(t))]){const g=span(x);if(g&&g[0]<=q&&q<=g[1]&&await fit(t,x)<.6){F.page=`Page ${q} of that volume is inside "${t}" (pages ${g[0]} to ${g[1]})`;break}}}
   if(info.there)info.title_fits=await fit(one0(info.there.title),info.there)>=.75;
   else if('list'in F&&!every){const z=await anyyear(j,raw,fit);if(z===false)return[F,c,{...info,silent:true}];if(z){info.there=z[0];info.title_fits=z[1]>=.9}}
+  if(quiet.on&&!info.there&&!every)return[F,c,{...info,silent:true}];                              // one of these pieces may be the study, and its record did not answer
   if(!every&&(!('list'in F)||info.there))return[F,c,info];
   const V=A.filter(x=>V_(x)===c.volume),S=V.map(span).filter(Boolean),W=A.filter(x=>VOLS.match(V_(x))).map(x=>parseInt(x.volume,10));
   if(whole&&past&&!('page'in F)){
