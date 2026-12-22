@@ -130,6 +130,7 @@ a:hover{text-decoration-color:currentColor}
 .over .drop,.over .sheet,.over .page{box-shadow:0 0 0 2px var(--found),0 16px 40px -16px rgba(22,24,28,.3)}
 .paste{display:block;width:100%;min-height:calc(100dvh - 90px);border:0;outline:0;resize:none;background:none;padding:64px 72px;font-size:14.5px;line-height:1.6}
 .paste::placeholder{color:#767c86}
+@media(max-width:900px),(pointer:coarse){.paste{font-size:16px}}   /* anything smaller and an iPhone zooms the page in when the box is tapped */
 #tabs{display:none}#print{display:none}
 
 @media(max-width:900px){
@@ -159,6 +160,8 @@ a:hover{text-decoration-color:currentColor}
   #print{display:block}
   #print h1{font-size:20pt;letter-spacing:-.02em;word-spacing:.05em;line-height:1.2}
   #print h2{font-size:13pt;margin:22pt 0 4pt;break-after:avoid}
+  /* Safari ignores break-after, so a heading holds room for what follows it and never ends a page alone */
+  #print h2,#print article>h3{break-inside:avoid}#print h2::after,#print article>h3::after{content:'';display:block;height:80pt;margin-bottom:-80pt}
   #print .top{color:var(--soft);margin-top:4pt}
   #print article{padding:10pt 0 12pt;border-top:.6pt solid #cfd3d9}
   #print article>h3{font-size:10.5pt;font-weight:600;break-after:avoid}#print article>div{color:var(--soft);break-after:avoid}
