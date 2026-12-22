@@ -301,6 +301,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .q-hint{color:var(--mute);padding-bottom:16px}
 .q-o{position:relative;display:grid;grid-template-columns:auto 1fr auto;gap:18px;align-items:center;min-height:clamp(56px,8.2vh,74px);border-top:1px solid var(--line);font-weight:500;font-size:clamp(18px,1.7vw,27px);letter-spacing:-.024em;line-height:1.1;color:var(--mute);cursor:pointer;transition:color .3s;-webkit-tap-highlight-color:transparent}
 .q-o:last-of-type{border-bottom:1px solid var(--line)}
+.q-o span{text-transform:capitalize}
 .q-o input{position:absolute;left:0;top:50%;width:1px;height:1px;margin:0;opacity:0;pointer-events:none}
 .q-o .sq{width:11px;height:11px;border-color:var(--line2);transition:background-color .3s,border-color .3s}
 .q-o .ro{color:var(--mute)}
@@ -538,3 +539,13 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 /* the three header names stay on one line; on small laptops the scroll gauge makes room for them */
 .bar-nav a{white-space:nowrap}
 @media (min-width:900px) and (max-width:1099px){.bar-scale,.bar-pct{display:none}.bar-nav{flex:1}}
+/* Monthly Content on the home page (2026-12-22): one short block after Software Development, the steps live on its own page */
+.sec-mc .ph-s{grid-column:2 / span 2}
+.mc-t{grid-column:7 / span 6}
+.mc-t .lead{max-width:23em}
+.mc-s{margin-top:1.5em;max-width:33em;font-size:clamp(16px,1.24vw,20px);line-height:1.5;color:var(--mute)}
+.mc-a{display:flex;flex-wrap:wrap;gap:14px 22px;margin-top:clamp(26px,2.6vw,44px)}
+@media (max-width:899px){.sec-mc .ph-s{width:min(40%,190px);margin-bottom:34px}.mc-s{max-width:34em}.mc-a .bk{margin-left:-2px}}
+/* the questionnaire (2026-12-22): the line that says what to write, and the line under question one */
+.q-ask{max-width:32em;font-size:clamp(16px,1.2vw,19px);line-height:1.45;padding-bottom:26px}
+.q-r .q-o~.q-note{margin-top:22px}
