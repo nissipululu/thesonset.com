@@ -471,6 +471,12 @@
       var box = want ? $$('input[name="Needs"]', form).filter(function (i) { return i.value === want; })[0] : null;
       if (autoBox && autoBox !== box) { autoBox.checked = false; autoBox = null; }
       if (box && !box.checked) { box.checked = true; autoBox = box; }
+      /* the four software rows share one option, so the notes open with the price the visitor picked (data-note); their own words stay under it */
+      var pick = from && from.getAttribute ? from.getAttribute('data-note') : '', nt = field('Notes');
+      if (nt) {
+        var own = nt.value.replace(/^Asking about the [^\n]*\.\n?/, '');
+        nt.value = (pick ? 'Asking about the ' + pick + '.' + (own ? '\n' + own : '') : own).slice(0, 1000);
+      }
       if (typeof q.showModal === 'function') q.showModal(); else q.setAttribute('open', '');
       lock(true);
       sfx.play('open');

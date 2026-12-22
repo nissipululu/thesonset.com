@@ -532,3 +532,9 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .row-t .row-a .bk{margin-left:-2px}
 .fine{display:block;font-size:clamp(14px,1.05vw,16px);line-height:1.5;color:var(--mute)}
 @media (max-width:899px){.row-k{margin-top:.6em;font-size:clamp(24px,6.4vw,36px)}.spec-o .row-w{margin-bottom:.5em}}
+/* Software Development (2026-12-22): a longer heading than the others, sized to fill the same width without running off the page */
+.mon-l{font-size:clamp(56px,9.1vw,225px)}
+@media (max-width:899px){.mon-l{font-size:clamp(44px,14.6vw,130px)}}
+/* the three header names stay on one line; on small laptops the scroll gauge makes room for them */
+.bar-nav a{white-space:nowrap}
+@media (min-width:900px) and (max-width:1099px){.bar-scale,.bar-pct{display:none}.bar-nav{flex:1}}
