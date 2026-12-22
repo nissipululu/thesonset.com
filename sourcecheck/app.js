@@ -152,7 +152,7 @@ function told(r){
 function paint(){
   const v=now?(now.state==='done'||now.state==='fail'?'done':'run'):'start';body.dataset.view=now?.ask?'ask':v;
   const nav=$('#reports');nav.hidden=R.length<2||!now;
-  if(!nav.hidden){nav.innerHTML='';for(const r of R){const c=counts(r),t=r.state==='wait'?'Waiting':r.state==='run'?(r.todo?`${r.done} of ${r.todo}`:'Reading'):r.state==='fail'?'Not read':c.flag?`${c.flag} can’t be found`:c.fix?`${c.fix} ${c.fix===1?'needs':'need'} correcting`:c.look?`${c.look} to check by hand`:c.again?`${c.again} could not be checked`:r.x.length?'Nothing flagged':'No source list';const b=el(`<button type="button" aria-current="${r===now}"><b>${esc(r.name)}</b><span class="${c.flag&&r.state==='done'?'flag':''}">${t}</span></button>`);b.onclick=()=>show(r);nav.append(b)}}
+  if(!nav.hidden){nav.innerHTML='';for(const r of R){const c=counts(r),t=r.state==='wait'?'Waiting':r.state==='run'?(r.todo?`${r.done} of ${r.todo}`:'Reading'):r.state==='fail'?'Not read':c.flag?`${c.flag} can’t be found`:c.fix?`${c.fix} ${c.fix===1?'needs':'need'} correcting`:c.look?`${c.look} to check by hand`:c.again?`${c.again} could not be checked`:!r.x.length?'No source list':c.all?'Nothing flagged':'No journal articles';const b=el(`<button type="button" aria-current="${r===now}"><b>${esc(r.name)}</b><span class="${c.flag&&r.state==='done'?'flag':''}">${t}</span></button>`);b.onclick=()=>show(r);nav.append(b)}}
   if(!now)return;const r=now,H=$('#head');for(const[k]of GROUPS){const g=r.groups[k],n=by(r,k).length;g.hidden=!n;$('em',g).textContent=num(n)}
   let h='';
   if(r.state==='wait')h='<h1>Waiting its turn</h1><p>Reports are checked one at a time.</p>';
