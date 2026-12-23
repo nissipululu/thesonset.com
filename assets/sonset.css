@@ -565,3 +565,17 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   .ft-w .ft-g{grid-column:auto}
   .ft-c p:last-child{max-width:13.2em}
 }
+/* the footer, levels (2026-12-23, his pick A): group names lead in the text face, links step back to grey, the address is smallest */
+.ft{padding-top:clamp(40px,3.6vw,64px);font-size:14px;line-height:20px;--low:rgba(236,234,227,.52)}
+.ft-g>.ro{margin-bottom:12px;font:500 14px/20px var(--disp);letter-spacing:-.006em;text-transform:none;color:var(--ink)}
+.ft li a{padding:4px 0;color:var(--mute);transition:color .2s}
+.ft li a:hover{color:var(--gold)}
+.ft address{padding-top:12px;font-size:13px;color:var(--low)}
+.ft-c p:last-child{padding-top:4px}
+@media (max-width:899px){
+  .ft{font-size:15px;line-height:22px;column-gap:clamp(26px,10vw,96px)}
+  .ft-g>.ro{margin-bottom:4px;font-size:15px;line-height:22px}
+  .ft address{padding-top:6px;font-size:14px;line-height:21px}
+}
+.ft-c p:last-child{max-width:13.6em}
+@media (max-width:349px){.ft{column-gap:18px}}
