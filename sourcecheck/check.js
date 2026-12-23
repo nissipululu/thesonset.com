@@ -63,7 +63,7 @@ function gate(n){const q=[];return async f=>{if(n>0)n--;else await new Promise(r
 async function each(n,items,f){const q=[...items];await Promise.all(Array.from({length:Math.min(n,q.length)},async()=>{while(q.length)await f(q.shift())}))}
 
 /* ---------- asking the indexes ---------- */
-export const net={kept:null,agent:null,asked:null};             // kept: saved answers, used by the tests only
+export const net={kept:null,agent:null,asked:null,listed:null};             // kept: saved answers, used by the tests only
 const MEM=new Map,GOING=new Map,SPENT=new Set,GATE={},RATE={'api.crossref.org':1.05,'www.ebi.ac.uk':.12,'doi.org':.12,'api.openalex.org':.12};
 const LANE={'api.crossref.org':gate(1),'www.ebi.ac.uk':gate(5),'api.openalex.org':gate(2),'doi.org':gate(4),'one record':gate(1)},MANY=gate(4);
 const HOSTS=['api.crossref.org','api.openalex.org','www.ebi.ac.uk','api.datacite.org','doi.org'];   // the only places a source line is ever sent
@@ -198,7 +198,7 @@ async function bydoi(d){
 const WD=re(r_`[A-Za-z][A-Za-z’'-]{3,}`),WD2=re(r_`[^\W\d_][\w’'-]*`),INI=re(r_`\s+[A-Z]{1,4}\.?$`);
 const rowsof=b=>(JSON.parse(b).resultList||{}).result,hits=b=>rowsof(b)?.map(i=>({index:'Europe PMC',title:i.title||'',authors:(i.authorString||'').split(',').filter(a=>off(a,' .')).map(a=>INI.sub('',off(a,' .'))),journal:i.journalTitle||'',year:i.pubYear,volume:i.journalVolume,issue:i.issue,page:i.pageInfo,doi:i.doi,link:`https://europepmc.org/article/${i.source}/${i.id}`}));
 async function epmc(raw){const w=WD.all(LINK.sub(' ',raw)).map(m=>m[0]).slice(0,26);if(w.length<3)return[];const[s,b]=await get(`${EPMC}pageSize=8&query=${quote(w.slice(2,16).join(' '))}`);return s===200?hits(b):null}
-const NOLINK=re(r_`https?://\S+|doi:?\s*\S+`),TITLES=[[2,re(r_`[“\"‘]([^”\"]{9,280}?)[,.?!]?[”\"’](?=[\s.,;]|$)`)],[2,re(r_`\((?:19|20)\d\d[^)]{0,18}\)[.,:]?\s*(“[^”]{3,60}”[?!.]\s.{8,250}?)[.?!](?=\s|$)`)],[2,re(r_`\((?:19|20)\d\d[^)]{0,18}\)[.,:]?\s*(.{12,300}?)[.?!](?=\s|$)`)],[3,re(r_`[.,]\s(?:19|20)\d\d[a-z]?\.\s+(.{12,300}?)[.?!](?=\s|$)`)],[3,re(r_`(?:et al|\b[A-Z]{1,3})\.\s+([A-Z].{12,300}?)[.?!](?=\s|$)`)]];
+const NOLINK=re(r_`https?://\S+|doi:?\s*\S+`),TITLES=[[2,re(r_`[“\"‘]([^”\"]{9,280}?)[,.?!]?(?:[”\"]|’(?!\s[A-Za-z][^‘’”\"]{2,150}’[,.;]))(?=[\s.,;]|$)`)],[2,re(r_`\((?:19|20)\d\d[^)]{0,18}\)[.,:]?\s*(“[^”]{3,60}”[?!.]\s.{8,250}?)[.?!](?=\s|$)`)],[2,re(r_`\((?:19|20)\d\d[^)]{0,18}\)[.,:]?\s*(.{12,300}?)[.?!](?=\s|$)`)],[3,re(r_`[.,]\s(?:19|20)\d\d[a-z]?\.\s+(.{12,300}?)[.?!](?=\s|$)`)],[3,re(r_`(?:et al|\b[A-Z]{1,3})\.\s+([A-Z](?!\.).{12,300}?)[.?!](?=\s|$)`)]];
 /** The title, from the common styles: in quotes, after (2016), after 2016., or after the author list. */
 export function titleof(raw){const r=NOLINK.sub(' ',raw);for(const[n,p]of TITLES){const m=p.search(r);if(m&&split(m[1]).length>=n&&/[A-Za-z]{4}/.test(m[1]))return strip(m[1])}return null}
 const DULL=new Set(['and','the','for','with','from','not','are']);
@@ -240,6 +240,30 @@ const CITE=[r_`[.?!”\"’]\s*([A-Z][^.?!”\"]{3,120}?),?\s+(\d{1,4})\s*\((?:(
 const NOLINK0=re(r_`https?://\S+|doi:?\s*\S+`);
 /** Journal, year, volume, issue, first page, from the common styles. */
 export function cite(raw){const r=NOLINK0.sub('',raw),y=year(raw);for(const p of CITE){const m=p.search(r);if(m)return{journal:off(m[1],' ,.'),volume:m[2],issue:m[3]||null,page:m[4]||null,year:y}}return null}
+const NUMTAIL=re(r_`^(?:[\s\d()\[\].,;:/–—-]|\b(?:vol(?:ume)?|nos?|nr|iss(?:ue)?|pp?|pages?|art(?:icle)?|suppl(?:ement)?|jan|feb|mar|apr|may|june?|july?|aug|sept?|oct|nov|dec|january|february|march|april|august|september|october|november|december|spring|summer|fall|autumn|winter)\b|\b[A-Za-z]{1,2}\d+)*$`,'i');
+const PAGESIN=re(r_`([A-Za-z]?\d+)\s*[–—-]\s*[A-Za-z]?\d+`),PAGEIN=re(r_`(?:\bpp?\.?\s*|:\s*|,\s*)([A-Za-z]?\d+)\s*\.?\s*$`),FIRSTNUM=re(r_`[\s,.;:(\[]+(?:vol(?:ume)?\.?\s*|nos?\.?\s*|pp?\.?\s*)?\d`,'i'),DAY=re(r_`((?:19|20)\d\d\s+[A-Z][a-z]{2,8}\.?)\s+\d{1,2}(?:\s*[–-]\s*\d{1,2})?(?=\s*[;,:])`),SHUT=re(r_`[”\"’][,.]?\s+(?=[A-Z])`),LAWTAIL=re(r_`[”\"]\s*,?\s*[(\[](?:19|20)\d\d[)\]]\s+(\d{1,4})(?::(\d{1,3}))?\s+([A-Z][^\d”\"()]{2,90}?)\s+(\d{1,5})(?=[\s.,;]|$)`),STEP=re(r_`[.?!]\s+|,\s+`),AFTERLINK=re(r_`\s*(?:available (?:at|from):?|retrieved from:?|accessed.*|doi:?|online:?)?[\s.,;:]*$`,'i');
+/** The second reader, for the styles the patterns above do not know. It takes away what is already understood (link, authors, title, year), and what is left is a journal's name and its numbers.
+    More than one name can fit. They come longest first, and the journal's own records decide. Anything unclear is left out. */
+export function reads(raw){
+  const y=year(raw);if(!y||!article(raw))return[];
+  let b=AFTERLINK.sub('',NOLINK0.sub('',raw));const law=LAWTAIL.search(b);if(law)return[{journal:law[3],volume:law[1],issue:law[2]||null,page:law[4],year:y,second:true}];
+  const t=titleof(raw),at=t?b.indexOf(t):-1,sure=at>=0&&!ART.test(t)&&at+t.length<b.length-8;let rest=sure?b.slice(at+t.length).replace(/^[\s.,;:?!”"’]+/,''):b;
+  const m=FIRSTNUM.search(rest);if(!m||!m.index)return[];
+  let tail=rest.slice(m.index),head=rest.slice(0,m.index);if(!sure){const h=[...rest.matchAll(/[\s,.;:(]+(?:vol(?:ume)?\.?\s*|nos?\.?\s*)?\d/gi)].find(h=>NUMTAIL.test(rest.slice(h.index)));if(!h)return[];tail=rest.slice(h.index);head=rest.slice(0,h.index)}
+  if(!NUMTAIL.test(tail))return[];                              // words among the numbers: two sources in one, a publisher, a book
+  tail=DAY.sub('$1',tail).replace(RegExp(`(?<![–—-]\\s*)\\b${y}[a-z]?\\b(?!\\s*[–—-]\\s*\\d)`,'g'),' ');const P=PAGESIN.all(tail),pg=P.length?last(P):PAGEIN.search(tail),left=(pg?tail.slice(0,pg.index):tail).replace(/(\d)\s*[–—-]\s*\d+/g,'$1').match(/[A-Za-z]?\d+/g)||[];
+  if(left.length>2||!/^\d{1,4}$/.test(left[0]||''))return[];     // a volume and an issue, no more. Pages without a volume prove nothing
+  const q=SHUT.all(head);if(q.length)head=head.slice(end(last(q)));
+  const cuts=[0,...STEP.all(head).map(end)],from=sure?[cuts[0],...cuts.slice(-2)]:cuts.slice(-3),o=[];
+  for(const i of uniq(from).sort((a,b)=>a-b)){const j=off(head.slice(i),' ,.;:');if(j.length>2&&j.length<120&&/^["“‘(]?[A-Z]/.test(j)&&!o.some(c=>c.journal===j))o.push({journal:j,volume:left[0]||null,issue:left[1]||null,page:pg?pg[1]:null,year:y,second:true})}
+  return o}
+/** Which of those names is a journal? The longest that is one, whole. null: no answer, so nobody can say. */
+async function second(raw,tried){for(const c of reads(raw)){if(c.journal===tried)continue;const j=await journal(c.journal);if(j===null)return null;if(j&&j.sure>=.94)return[c,j]}return null}
+/** Words left over between the study's title and the journal's name may belong to that name: "Nature reviews. Neuroscience" is not the journal Neuroscience. Returns the longer name, to be asked about first, and whether those words can only belong to it: then the shorter name proves nothing. */
+export function wider(raw,name){
+  const r=NOLINK0.sub('',raw),k=r.lastIndexOf(name);if(k<1)return null;
+  const t=titleof(raw),b=r.slice(0,k),at=t?b.indexOf(t):-1,q=STEP.all(b.replace(/[\s.,;:]+$/,'')).map(end),done=at>=0&&/\p{L}{2}/u.test(b.slice(at+t.length)),from=done?at+t.length:q.length?last(q):0,gap=r.slice(from,k),lead=/^[\s.,;:?!”"’]*/.exec(gap)[0].length,w=gap.slice(lead);if(from<=at)return null;   // only the title itself stands before the name
+  return/^[A-ZÀ-Ý]/.test(w)&&/[A-Za-zÀ-ÿ]{2}/.test(w)&&!/[\d“”"()]/.test(w)&&w.length<120?[r.slice(from+lead,k+name.length),done?!/^[?!]/.test(gap):at<0&&split(w).length<5]:null}   // after a question mark the words left over are the title's second half
 const FIELDS='DOI,title,volume,issue,page,author,issued',num=s=>s===undefined||s===null||s===''?'None':String(s);
 /** Everything a journal printed from the year before to the year after, and how many pieces that is. A list is only given when it is whole. */
 async function printed(issn,y,held={}){
@@ -295,12 +319,15 @@ export async function facts(v,every){
   const F={},st=v.doi_state,raw=v.raw;
   if(st==='belongs to something else'&&(v.doi_hit.inside||0)<.6)F.link=`The link opens a different work: "${v.doi_hit.title}"`;
   if(st==='does not exist')F.link='The link does not exist';
-  const c=cite(raw);if(!c||!c.year)return[F,c,null];
-  const j=await journal(c.journal),y=c.year;if(!j)return[F,c,null];
+  let c=cite(raw),j=c&&c.year?await journal(c.journal):false;
+  if(j===false){const z=await second(raw,c?.journal);if(z)[c,j]=z}   // the usual ways gave no journal: read it the second way
+  if(!j)return[F,c,null];const y=c.year;
+  for(const i of[...SHUT.all(c.journal),...STEP.all(c.journal)].map(end).sort((a,b)=>b-a)){const n=c.journal.slice(i);if(samename(n,j.title)>=j.sure){c={...c,journal:n};break}}   // the end of the title can be stuck to the journal: Adults’ Quality of Life’, Canadian Journal on Aging
+  const w=wider(raw,c.journal);if(w){const z=await journal(w[0]);if(z===null||!z&&w[1])return[F,c,null];if(z){c={...c,journal:w[0]};j=z}}
   let[A,n]=await printed(j.issn,y,j.years),whole=!!(A||[]).length;
   if(!whole&&n&&n>=30){const t=titleof(raw);A=t?await within(j.issn,'query.bibliographic='+quote(clip(t,250))):null}   // too large to list: ask its records for this title, any year
   if(!(A||[]).length)return[F,c,{...j,n:0}];
-  const own=new Set([j.title,c.journal].flatMap(z=>[norm(z),nothe(norm(z))]));A=A.filter(x=>!own.has(norm(one0(x.title))));if(!A.length)return[F,c,{...j,n:0}];   // the journal's own record is not an article
+  net.listed?.();const own=new Set([j.title,c.journal].flatMap(z=>[norm(z),nothe(norm(z))]));A=A.filter(x=>!own.has(norm(one0(x.title))));if(!A.length)return[F,c,{...j,n:0}];   // the journal's own record is not an article
   const at=raw.lastIndexOf(c.journal),text=at<0?raw:raw.slice(0,at)+' '+raw.slice(at+c.journal.length),title=titleof(raw)||'',names=` ${norm(text.replace(title,' '))} `,size=sq(title).length,quiet={on:false},fit=(t,x)=>fits(t,x,text,names,size,quiet);
   let T=A.map(x=>[one0(x.title),x]);const G=grams(text);let N=T.filter(t=>could(t[0],G));if(!N.length)N=T.slice(0,1);
   let bi=-1,top;for(const t of N){const s=await fit(...t);if(s>bi){bi=s;top=t}}if(whole)n=A.length;
@@ -322,12 +349,12 @@ export async function facts(v,every){
   if(quiet.on&&!info.there&&!every)return[F,c,{...info,silent:true}];                              // one of these pieces may be the study, and its record did not answer
   if(!every&&(!('list'in F)||info.there))return[F,c,info];
   const V=A.filter(x=>V_(x)===c.volume),S=V.map(span).filter(Boolean),W=A.filter(x=>VOLS.match(V_(x))).map(x=>parseInt(x.volume,10));
-  if(whole&&past&&!('page'in F)){
+  if(whole&&past&&!('page'in F)&&!c.second){                    // the second reader may have the wrong journal or number, and then these two would count one mistake twice
     const lo=Math.min(...W),hi=Math.max(...W);
     if(!V.length&&j.sure>=.94&&W.length&&n>=30&&W.length>=.9*A.length&&hi-lo<=12){F.volume=`The journal printed no volume ${c.volume} from ${y-1} to ${y+1}`;more.volume={volume:c.volume,volumes:[lo,hi],journal:name,years:[y-1,y+1]}}
     const stop=Math.max(...S.map(s=>s[1]));if(q&&runs(V)&&V.length>=20&&S.length>=.8*V.length&&q>stop+20){F.end=`Page ${q} is past the end of volume ${c.volume}`;more.end={page:q,volume:c.volume,last:stop}}}
   const numbered=whole?S.length<=.2*V.length&&V.length>=10:count(A,x=>span(x))<=.2*A.length&&A.length>=10;
-  if(past&&numbered&&j.sure>=.94&&await nobody(j.issn,raw,y,whole?A:[])){F.nobody=`None of the authors printed has a piece in that journal from ${y-1} to ${y+1}`;more.nobody={journal:name,years:[y-1,y+1]}}
+  if(past&&!c.second&&numbered&&j.sure>=.94&&await nobody(j.issn,raw,y,whole?A:[])){F.nobody=`None of the authors printed has a piece in that journal from ${y-1} to ${y+1}`;more.nobody={journal:name,years:[y-1,y+1]}}
   return[F,c,info]}
 
 /* ---------- which real study was probably meant? ---------- */
@@ -356,7 +383,7 @@ async function meant(raw){
   return top()}
 
 /* ---------- finding the source list in a report ---------- */
-const HEAD=re(r_`^\s*(?:\d+(?:\.\d+)*\.?\s+|[A-Z]\.\s+|appendix [a-z0-9]+\W+|annex [a-z0-9]+\W+)?(references?(?: cited| list)?|bibliograph(?:y|ies)|works cited|literature cited|end ?notes?|notes|footnotes?|sources|reference materials?|selected bibliography|citations)\s*:?\s*$`,'i');
+const HEAD=re(r_`^\s*(?:\d+(?:\.\d+)*\.?\s+|[A-Z]\.\s+|appendix [a-z0-9]+\W+|annex [a-z0-9]+\W+)?(references?(?: cited| list)?|bibliograph(?:y|ies)|works cited|literature cited|end ?notes?|notes|footnotes?|sources|reference materials?|selected bibliography|citations|list of (?:references|sources|works cited))\s*:?\s*$`,'i');
 const STOP=re(r_`^\s*(?:appendix|annex|glossary|about the authors?|acknowledge?ments?|tables?|figures?)\b.{0,60}$`,'i'),NUM=re(r_`^\s*[\[(]?(\d{1,3})[\]).]?\s+(?=[\"“‘'A-Z])`);
 // "de Geus, E. Q." or "van Dijk J," opens a source only when the line above it is finished; inside a list of authors it does not
 const LOW=re(r_`^\s*(?:(?:de|van|von|der|den|del|della|di|da|dos|du|la|le|ter|ten|el|al|bin|ibn)[ -]){1,3}[A-ZÀ-Ý][\w'’À-ÿ-]+(?:[ -][A-ZÀ-Ý][\w'’À-ÿ-]+)?(?:,\s+[A-ZÀ-Ý](?:\.|[a-z]+)| [A-Z]{1,3}(?:, |\.))`),DONE=re(r_`(?:(?:https?://|10\.\d{4,9}/)\S*[^\s-]|\d\.?|(?:[a-z)\]”\"’]|[A-Z]{2})\.)$`);
@@ -365,7 +392,7 @@ const ART=re(r_`(?:\b\d{1,4}\s*\(\s*\d{1,3}[^)]{0,14}\)\s*[,:;.]?\s*(?:pp?\.?\s*
 // the shorter ways a journal is cited: its name with only a volume, a volume and one number, or only the pages
 const PLAIN=re(r_`\bJournal (?:of|for|on) [A-Z]|\bNew England Journal\b|\bAnnals of [A-Z]|\bFrontiers in [A-Z]|[.?!”\"’]\s*[A-Z][^.?!”\"\d]{3,90}[a-z],\s*(?!(?:19|20)\d\d\b)\d{1,4}(?:,\s*(?:Article\s*)?[A-Za-z]?\d+)?\.?\s*$|[.?!”\"’]\s*[A-Z][^.?!”\"\d]{3,90}[a-z],\s*\d{2,5}\s*[–-]\s*\d{2,5}\.?\s*$|,[”\"’]\s*(?:The )?[A-Z][^.”\"\d]{3,70},\s*pp?\.\s*\d+\s*[–-]\s*\d+`);
 const DOI=re(r_`10\.\d{4,9}/[^\s\"<>”’]+`),A1=re(r_`(?:working|discussion) paper|\btech(?:nical|\.) rep|\breport no\b`,'i'),A2=re(r_`\bJournal\b|\bQuarterly\b|\bReview\b(?! of)|\bvol\.? ?\d+, no\.? ?\d`),A3=re(r_`\s*(?:https?://|www\.)\S*|\s*doi:?\s*$`,'i'),A4=re(r_`[.,”\"’]\s*In:?\s+(?:[A-Z]\.|[A-Z][\w'’-]+,? [A-Z]\.|Proceedings)|\((?:pp?|pages)\.? ?\d|\bAct\b|\bc\. ?\d|[Ww]orking [Pp]aper|\beds?\.`);
-export function article(raw){let b=DOI.sub('',raw);if(A1.test(b)&&!A2.test(b))return false;if(ART.test(b))return true;b=A3.sub('',b);return PLAIN.test(b)&&!A4.test(b)}   // numbered like a journal, but it is a report
+export function article(raw){let b=DOI.sub('',raw);if(A1.test(b)&&!A2.test(b))return false;if(ART.test(b)||LAWTAIL.test(b))return true;b=A3.sub('',b);return PLAIN.test(b)&&!A4.test(b)}   // numbered like a journal, but it is a report
 const PAGE=re(r_`(\[\[page \d+\]\])`),PAGEN=re(r_`\[\[page (\d+)\]\]`),hash=l=>strip(l).replace(/\d+/g,'#'),YEAR=re(r_`\b(?:1[89]|20)\d\d[a-z]?\b`),FOLIO=re(r_`\s*(?:page\s*)?\d{1,4}\s*(?:\|.*|of \d+)?`,'i');
 /** The report without its running titles: a line near the top or bottom that repeats on a quarter of the pages. */
 function bare(t){
@@ -376,14 +403,60 @@ function bare(t){
   return P.join('')}
 function lines(t){const o=[];let pg=0;for(const l of splitlines(bare(t))){const m=PAGEN.search(l);if(m){pg=+m[1];continue}if(strip(l)&&!FOLIO.full(l))o.push([pg,strip(l)])}return o}
 const G1=re(r_`[a-z]-$`),G2=re(r_`https?://\S*$`),G3=re(r_`(?:https?://|doi\.org/)\S*[./_=-]$`),G4=re(r_`\S+`);
-function glue(chunk){let s=chunk[0][1];for(const[,l]of chunk.slice(1))s=G1.test(s)&&islower(l.slice(0,1))&&!G2.test(s)?s.slice(0,-1)+l:G3.test(s)&&G4.match(l)?s+l:s+' '+l;return strip(squash(NUM.sub('',s)))}
+const stick=(s,l)=>G1.test(s)&&islower(l.slice(0,1))&&!G2.test(s)?s.slice(0,-1)+l:G3.test(s)&&G4.match(l)?s+l:s+' '+l;
+function glue(chunk){let s=chunk[0][1];for(const[,l]of chunk.slice(1))s=stick(s,l);return strip(squash(NUM.sub('',s)))}
 // a line that surely opens a new source: a surname with initials, or a name followed by its year
 const NEW=re(r_`\W*(?:[^\W\d_][\w'’-]+(?:[ -][^\W\d_][\w'’-]+){0,3},\s+[A-ZÀ-Ý](?:\.|[A-Z]?\b)|(?:[A-Z]\.[ -]?)+\s*[A-ZÀ-Ý]|[^\W\d_][\w'’-]+ [A-Z]{1,3}[,.])|[^“\".]{3,140}?[.,]?\s*\((?:(?:19|20)\d\d|n\.d)|[^“\".,]{3,90}\.\s*(?:19|20)\d\d[a-z]?\.`),OPENEND=re(r_`(?:,|&|;|\band|\b[A-Z]\.|\. ?\.)$`),MIDWORD=re(r_`[a-z]{2}$`);
+/* The second splitter, for lists whose style the patterns above do not know. Every line is asked one thing: did the line before it end on purpose?
+   A line that still had room for the next word was ended on purpose, so a new source may start there. The list is cut in the way that makes the most pieces look like one whole source.
+   Then it is cut once more, now knowing how the sources of this very list begin. No citation style is named anywhere. */
+const THIN=/[iljtfrI.,;:'’‘|!()\[\] ]/g,FAT=/[mwMW@—]/g,TALL=/\p{Lu}/gu,wide=s=>s.length-.44*(s.match(THIN)||[]).length+.6*(s.match(FAT)||[]).length+.35*(s.match(TALL)||[]).length;
+const DATED=re(r_`^[^“\"\d]{3,140}?[.,]?\s*[(\[](?:(?:19|20)\d\d|n\.d)`),INSIDE=re(r_`^\s*(?:https?:|www\.|doi\b|10\.\d{4}|[a-z(\[&\d.,;:–-]|(?:Retrieved|Available|Accessed|In|Vol|No|Pp)\b)`),SMALLW=re(r_`^\s*(?:The|A|An|Ed|Eds|Edited)\b`),AGAIN=re(r_`^\s*(?:[—–_-]{2,}|—)`),YEARLED=re(r_`^\s*\((?:19|20)\d\d[a-z]?\)\s*[:.]`),INITIAL=re(r_`(?:\b[A-Z]\.|&|,)$`);
+const HANG=re(r_`(?:[,&:(“‘–-]|\b(?:and|the|of|in|for|on|to|a|an|with|from|by|or|at|its|vol\.|no\.|pp?\.|eds?\.|In))$`),SHUTS=re(r_`(?:[.)”’]|\d)$`),LINKEND=re(r_`(?:https?://|10\.\d{4,9}/)\S*$`);
+// how a source begins: Smith, J. | Smith, John | Smith JA, | J. Smith | John Smith, | “Title | anything else
+const CN="[A-ZÀ-Ý][\\w'’-]+(?:[ -][A-ZÀ-Ý][\\w'’-]+)?",BEGIN=[`^\\W{0,2}${PA}${CN}, ?[A-ZÀ-Ý]\\.`,`^\\W{0,2}${PA}${CN}, [A-ZÀ-Ý][\\w'’-]`,`^\\W{0,2}${PA}${CN} [A-Z]{1,3}[,.]? `,`^\\W{0,2}(?:[A-ZÀ-Ý]\\.[ -]?)+ ?${PA}${CN}`,`^\\W{0,2}[A-ZÀ-Ý][\\w'’-]+ (?:[A-ZÀ-Ý]\\.? ?)*${PA}${CN}(?:,|\\.| and | & )`,'^[“\"‘]'].map(p=>re(p)),begins=l=>{const i=BEGIN.findIndex(p=>p.match(l));return i<0?6:i};
+const ARTS=s=>{let n=0,e=-99,at=1e9;for(const m of ART.all(s)){if(!n)at=m.index;if(m.index-e>18)n++;e=end(m)}return[n,at]};
+function chain(S){
+  const n=S.length,W=S.map(x=>wide(x[1])),by=new Map,most=w=>w.sort((a,b)=>a-b)[Math.floor(w.length*.96)],K=S.map(x=>begins(x[1])),L=[];
+  S.forEach(([p,l],i)=>{L.push(LINKEND.test(l)||!!i&&L[i-1]&&!/\s/.test(l));if(LINK.test(l))return;if(!by.has(p))by.set(p,[]);by.get(p).push(W[i])});
+  const any=[...by.values()].flat(),all=any.length?most(any):most([...W]),full=new Map([...by].map(([p,w])=>[p,w.length>9?most(w):all]));   // how much a full line of this page holds. Links are left out: they run over the edge
+  const open=S.map(([p,l],i)=>{                                 // how much speaks for a new source at this line
+    if(!i)return 2;const[pp,b]=S[i-1],w=full.get(pp)??all,room=(w-W[i-1]-wide(' '+l.split(/\s/)[0]))/w,low=LOW.match(l);
+    let s=room>.12?3:room>.05?1.5:room>0?0:L[i-1]?.5:-1.2;
+    if(/[”"]$/.test(b))s-=1.5;else if(SHUTS.test(b)||L[i-1])s+=.8;else if(HANG.test(b))s-=4;else s-=2;
+    if(AGAIN.match(l))s+=2;else if(YEARLED.match(l))s-=INITIAL.test(b)?4:0;else if(INSIDE.test(l)&&!low)s-=4;else if(DATED.match(l))s+=2.4;else if(low||NEW.match(l)||AUT.match(l))s+=1.6;else if(SMALLW.test(l))s-=1;else if(K[i]<6)s+=.4;
+    return s});
+  const like=[];                                                // how much a piece looks like one whole source
+  for(let i=0;i<n;i++){let s='';for(let j=i+1;j<=n&&j-i<=22;j++){
+    s=s?stick(s,S[j-1][1]):S[i][1];const k=LINK.sub('',s);if(s.length>1400&&j>i+1)break;
+    const y=new Set(YEAR.all(k).map(m=>m[0].slice(0,4))).size,[a,at]=ARTS(k),d=new Set(DOI.all(s).map(m=>m[0])).size;
+    (like[j-1]??=[])[j-1-i]=-.5+(y===1?1.5:y===2?.8:y?-.5:/n\.d\.|in press|forthcoming/i.test(k)?1:-2.5)+(a===1?1:a>1?-3*(a-1):0)-(d>1?4*(d-1):0)-(K[i]>5&&at<70?2.5:0)-(s.split('“').length!==s.split('”').length||s.split('"').length%2===0?2.5:0)-(s.length<45?2:s.length>800?2:0)}}
+  const cut=own=>{const B=Array(n+1).fill(-1e9),from=Array(n+1).fill(-1),at=[];B[0]=0;
+    for(let j=1;j<=n;j++)like[j-1].forEach((v,x)=>{const i=j-1-x,z=B[i]+v+open[i]+own[K[i]];if(z>B[j]){B[j]=z;from[j]=i}});
+    for(let j=n;j>0;j=from[j])at.unshift(from[j]);return at};
+  let at=cut(Array(7).fill(0));if(at.length<6)return at;
+  for(let k=0;k<2;k++){const c=Array(7).fill(0);for(const i of at)c[K[i]]+=1/at.length;at=cut(c.map(q=>q>=.4?1:q<.2?-10*(.2-q):0))}
+  return at}
+const BRACKET=re(r_`[(\[](?:(?:19|20)\d\d|n\.d)`);
+/** Does this piece look like one whole source? A row of a table and a line of ordinary words do not. own: this list's sources mostly begin in no known way. */
+function fine(s,own){const k=LINK.sub('',s),d=(k.match(/\d/g)||[]).length;
+  return s.length>40&&s.length<900&&d<.3*k.length&&(YEAR.test(k)||k.includes('n.d.'))&&ARTS(k)[0]<2&&!STOP.match(s)&&(begins(s)<6||!!LOW.match(s)||!!AGAIN.match(s)||!INSIDE.test(s)&&(own||BRACKET.test(s)||LINK.test(s)))}
+/** The pieces of the list, and the line where it ends: past it come an appendix, tables, ordinary words, and most pieces no longer look like a source. null when this is no list, or today's way cuts it better. */
+function whole(S,weak){
+  const at=chain(S),P=at.map((a,x)=>S.slice(a,at[x+1]??S.length)),T=P.map(glue),own=T.length>5&&count(T.slice(0,30),s=>begins(s)>5)>=.5*Math.min(30,T.length);
+  let v=0,top=0,to=0,good=0,G=0;T.forEach((s,x)=>{const f=fine(s,own);v+=f?1:-2;G+=f;if(v>top){top=v;to=x+1;good=G}});
+  if(!(good>=4&&good>=(weak?.9:.7)*to||good>1&&good===P.length))return null;
+  const stop=at[to]??S.length,old=listed(S.slice(0,stop),1,9)[0],was=count(old,r=>fine(r.raw,own));
+  return 2*was-old.length>2*good-to+Math.max(1,.04*to)?null:[P.slice(0,to),stop]}
 /** One source list, from under its heading to the next heading. Numbered, or one entry per author line. */
-function listed(S,exp0){
+function listed(S,exp0,again,weak){
   let exp=1;const starts=[];S.forEach(([,l],i)=>{const m=NUM.match(l);if(!m)return;const n=+m[1];if(exp<=n&&n<=exp+2||!starts.length&&exp0>1&&(n===exp0||n===exp0+1)){starts.push(i);exp=n+1}});
   const A=[];S.forEach(([,l],i)=>{if(AUT.match(l)||LOW.match(l)&&(!i||DONE.test(S[i-1][1])))A.push(i)});
   const use=starts.length>=5&&starts.length>=.25*count(S.slice(0,last(starts)+1),([,l])=>YEAR.test(l))||starts.length>=2&&starts[0]<=1&&starts.length>=A.length*.5?starts:A;if(use===A)exp=1;
+  if(use===A&&!(again>3)&&S.length>3){                             // no numbers to go by: cut it by its own evidence. What follows the list is read the old way
+    const h=S.findIndex(([,l],i)=>i>2&&STOP.match(l)&&!YEAR.test(l)&&SHUTS.test(S[i-1][1])),w=whole(S.slice(0,h>0?Math.min(h,3000):3000),weak);if(w){const R=[];for(const c of w[0]){const s=glue(c);if(s.length>30&&s.length<1400&&(YEAR.test(s)||s.includes('n.d.')))R.push({page:c[0][0],raw:s,num:null})}
+      return[w[1]<S.length?[...R,...listed(S.slice(w[1]),1,w[1]<2900?9:(again||0)+1,weak)[0]]:R,1]}}
+
   const out=[],ends=[...use.slice(1),Math.min(S.length,(use.length?last(use):0)+7)];let carry=null;
   use.forEach((a,x)=>{
     const b=ends[x];let chunk=S.slice(a,b).slice(0,14);const k=chunk.findIndex(([,l],i)=>i&&STOP.match(l));if(k>0)chunk=chunk.slice(0,k);
@@ -411,7 +484,7 @@ function sources(t){
   const l=lines(t),end_=Math.max(0,...uniq(l.map(x=>x[0]))),heads=[];l.forEach(([p,s],i)=>{if(HEAD.match(s)&&(p>1||end_<=3))heads.push(i)});
   let out=[],exp=1,where='list';const seen=new Set,to=heads.map((h,i)=>heads[i+1]??l.length),firm=Math.max(0,...heads.map((h,i)=>WEAK.match(l[h][1])?0:listed(l.slice(h+1,to[i]),1)[0].length));
   heads.forEach((h,i)=>{
-    let got;[got,exp]=listed(l.slice(h+1,to[i]),exp);got=together(got);if(got.length<2&&!out.length)return;
+    let got;[got,exp]=listed(l.slice(h+1,to[i]),exp,0,!!WEAK.match(l[h][1]));got=together(got);if(got.length<2&&!out.length)return;
     if(WEAK.match(l[h][1])&&firm>=8&&got.length&&got.length<3*(last(got).page-got[0].page+1)&&last(got).page>got[0].page)return;   // "Notes" inside the report's own text, not a source list
     for(const r of got)if(!seen.has(r.raw)){seen.add(r.raw);out.push(r)}});
   if(out.length<2||!out.some(r=>ART.test(r.raw)||DOI.test(r.raw))){const f=footnotes(t);if(f.length>=2&&(!out.length||count(f,r=>ART.test(r.raw))>0&&f.length>out.length)){out=f;where='foot'}}
@@ -443,11 +516,28 @@ const GAP=re(r_`\n\s*\n`);
 const CUT=re(r_`((?:https?://|10\.\d{4,9}/)\S*-)[ \t]*\n[ \t]*(?=\S*\d)(\S{4,})[ \t]*(?=\n(?!\s*\[\[page))`);   // a link broken at a hyphen: its second half alone on the next line is not a page number
 export function entries(t,pasted){
   t=CUT.sub('$1$2',t);
-  const word=t.includes('[[page 0]]'),body=t.replaceAll('[[page 0]]','');let r=sources(t.replaceAll('[[page 0]]','[[page 2]]'));
-  if(word){const w=paragraphs(t,pasted);if(w.length&&(pasted||w.length>=r.length))return w.map(x=>({...x,page:null}))}
+  const word=t.includes('[[page 0]]'),body=t.replaceAll('[[page 0]]','');
+  if(pasted&&GAP.test(strip(body))){                           // a blank line between the sources says where each one ends
+    const G=GAP.split(strip(body)).map(q=>glue(splitlines(q).map(l=>[2,strip(l)]).filter(x=>x[1]))).filter(q=>q.length>30);
+    if(G.length>2&&count(G,q=>q.length<1400&&YEAR.test(q)&&ARTS(LINK.sub('',q))[0]<2)>=.9*G.length)return G.map((raw,i)=>({page:null,raw,where:'list',num:i+1,doi:linkin(raw),article:article(raw)}))}
+  const w=word?paragraphs(t,pasted):[];if(pasted&&w.length)return w.map(x=>({...x,page:null}));let r=sources(t.replaceAll('[[page 0]]','[[page 2]]'));
+  if(word){if(w.length>=Math.max(1,r.length))return w.map(x=>({...x,page:null}))}
   if(pasted&&(!r.length||r[0].where==='foot')){const z=sources('[[page 2]]\nReferences\n'+body);if(z.length>=r.length)r=z}
   if(!r.length&&pasted)r=(GAP.test(strip(t))?GAP.split(body):body.split('\n')).filter(q=>strip(q).length>30).map(q=>{const raw=strip(squash(q)),d=DOI.search(raw);return{page:2,raw,doi:d?roff(d[0],'.,;)]'):null,article:article(raw)}});   // one source, or an unusual style: one entry a paragraph
   r=join(r);if(word)for(const x of r)x.page=null;return r}
+
+const keyed=s=>s.toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
+/** The pages where part of the source list was not read as single sources: lines inside the list that ended up in no source, or two sources in one piece. A person has to look there. */
+export function missed(t,R){
+  if(!R.length||R.length>5e3||R[0].where!=='list'||!R[0].page)return[];
+  const l=lines(CUT.sub('$1$2',t)),K=R.map(r=>[r.page,keyed(r.raw)]),kept=new Map,near=p=>{if(!kept.has(p))kept.set(p,K.filter(k=>k[0]<=p&&k[0]>=p-2).map(k=>k[1]).join('|'));return kept.get(p)},from=R[0].page,to=last(R).page+1,on=new Set,at=[];
+  l.forEach(([p,s],i)=>{const k=keyed(NUM.sub('',s));if(p>=from&&p<=to&&k.length>11&&near(p).includes(k))at.push(i)});
+  for(let x=0;x+1<at.length;x++){const run=l.slice(at[x]+1,at[x+1]).filter(([p,s])=>!near(p).includes(keyed(NUM.sub('',s))));if(!run.length)continue;
+    const s=run.map(q=>q[1]).join(' '),k=LINK.sub('',s);if(s.length>60&&(ART.test(k)||DOI.test(s)||YEAR.test(k)&&(NEW.match(s)||AUT.match(s))))on.add(run[0][0])}
+  if(at.length)for(const side of[l.slice(0,at[0]).reverse(),l.slice(last(at)+1)]){   // the list may open before the first source, or run on past the last one
+    let two=[];for(const[p,s]of side){if(HEAD.match(s)||STOP.match(s)||p<from-1||p>to+1)break;if(ART.test(LINK.sub('',s))||DOI.test(s))two.push(p)}if(two.length>1)for(const p of two)on.add(p)}
+  for(const r of R)if(ARTS(LINK.sub('',r.raw))[0]>1&&new Set(YEAR.all(LINK.sub('',r.raw)).map(m=>m[0].slice(0,4))).size>1||new Set(DOI.all(r.raw).map(m=>roff(m[0],'.,;)]').toLowerCase())).size>1)on.add(r.page);
+  return[...on].sort((a,b)=>a-b)}
 
 /* ---------- where does the report lean on it? ---------- */
 const BR=re(r_`\[([\d\s,;–-]{1,60})\]`),BRN=re(r_`(\d{1,4})(?:\s*[–-]\s*(\d{1,4}))?`);
@@ -488,14 +578,20 @@ async function withdrawn(out){
 function calm(t){t=strip(unescape(unescape(t||'').replace(TAG,'')));if(t.endsWith('.')&&!t.endsWith('..'))t=t.slice(0,-1);return isupper(t)&&t.includes(' ')?t.slice(0,1)+t.slice(1).toLowerCase():t}
 const slim=h=>({title:calm(h.title),authors:(h.authors||[]).filter(Boolean).map(a=>isupper(a)&&a.length>3?titled(a):a).slice(0,4),journal:unescape(h.journal||''),year:h.year??null,doi:h.doi??null,link:h.link});
 const GROUP=re(r_`\b(?:network|centre|center|institute|association|society|organi[sz]ation|committee|council|commission|agency|department|ministry|office|foundation|university|consortium|collaborat\w*|group)\b`),GROUP2=re(r_`\b(?:collaborat\w*|group|consortium|network|investigators?|committee|association|society|organi[sz]ation|team|council|institute|initiative|programme?)\b`),NOAUTHOR=re(r_`\W*(?:[A-Z]\.?[A-Z]?\.?[\s,&]+)*(?:\(?(?:19|20)\d\d|&|and\b)`),ATYEAR=re(r_`\(?\b(?:19|20)\d\d`),ANYYEAR=re(r_`\b((?:19|20)\d\d)\b`),PRESS=re(r_`\b(?:press\b|publish\w*|edition|\bed\.|brooks|thomson|springer|wiley|routledge|mcgraw|pearson|north.holland|elsevier)`,'i'),PREPRINT=re(r_`rxiv|ssrn|preprint|repec|working paper|zenodo|repository|pubmed|research square|osf|econstor|nber`);
+// a closing quote mark with no opening one: the second half of a source that was cut in its title. Its year and journal may be read wrong, so it proves nothing
+const HALF=/^[^“”]*”(?![^“”]*”)/;
+/** Is the study's own journal printed after its title, whole or in short form (J Abnorm Psychol)? Every word, in order and close together. One word names prove nothing. */
+function ownname(n,title,R){
+  const w=split(R).filter(x=>!PLAINJ.has(x)),at=title?n.indexOf(title):-1,T=split(at<0?n:n.slice(at+title.length));if(w.length<2)return false;
+  return T.some((_,i)=>{let k=0;for(let j=i;j<T.length&&j<i+w.length+4&&k<w.length;j++)if(T[j].startsWith(w[k]))k++;else if(j===i)return false;return k===w.length})}
 /** The study was found by its title. Do the author and the year printed beside it fit? Spelling slips, cut off lists and later editions are let go. */
 export function differs(raw,h,early){
   const b=LINK.sub('',raw),n=norm(b),W=n.split(' '),flat=n.replaceAll(' ',''),A=(h.authors||[]).filter(a=>norm(a)).map(a=>last(norm(a).split(' '))),o=[],head=norm(b.slice(0,400)).split(' ').filter(w=>w.length>3),book=String(h.type??'None').includes('book');
   const near=a=>(a.length<4?W.includes(a):flat.includes(a))||head.some(w=>Math.abs(w.length-a.length)<3&&ratio(a,w)>=.84);
   if(A.length&&!NOAUTHOR.match(raw)&&!GROUP.test(norm(ATYEAR.split(raw)[0].slice(0,200)))&&!GROUP2.test(norm((h.authors||[]).join(' ')))&&A.slice(0,3).every(a=>a.length>2)&&!A.some(near))o.push({kind:'author',text:'The author printed is different',title:null,real:h.authors.filter(Boolean).slice(0,3),link:h.link});
-  const J=printedin(raw),R=norm(unescape(h.journal||'')),odd=!!(J&&R&&!samejournal(norm(J),R)&&!flat.includes(R.replaceAll(' ',''))),Y=ANYYEAR.all(b).map(m=>+m[1]);   // odd: another journal and another year is another piece, not a slip
+  const J=printedin(raw),R=norm(unescape(h.journal||'')),odd=!!(J&&R&&!samejournal(norm(J),R)&&!flat.includes(R.replaceAll(' ',''))),Y=ANYYEAR.all(b).map(m=>+m[1]),named=ownname(n,norm(h.title||''),R);   // odd: another journal and another year is another piece, not a slip. named: no volume or pages, but the study's own journal is printed whole
   // an index can date an old paper by the day it was put online, so a year printed too early only counts against a record that has the print date
-  if(h.year&&Y.length&&!odd&&ART.test(b)&&!book&&!PRESS.test(b)&&(Math.min(...Y)-h.year>2||(early||h.print===h.year)&&h.year-Math.max(...Y)>2))o.push({kind:'year',text:'The year printed is different',title:null,real:[String(h.year)],link:h.link});
+  if(h.year&&Y.length&&!odd&&(ART.test(b)||named)&&!book&&!PRESS.test(b)&&(Math.min(...Y)-h.year>2||(early||h.print===h.year)&&h.year-Math.max(...Y)>2))o.push({kind:'year',text:'The year printed is different',title:null,real:[String(h.year)],link:h.link});
   if(odd&&!o.length&&!PREPRINT.test(R+' '+norm(J))&&!book)o.push({kind:'journal',text:'The journal printed is different',title:null,real:[unescape(h.journal)],link:h.link});
   return o}
 /** A detail is only called wrong when the publisher's own record for that study says so too. null: a detail does not fit, and that record did not answer. Marked doubt: each of the two records disputes a detail, but not the same one. */
@@ -575,6 +671,7 @@ export async function judge(x,v){
     settle(r,D);
     if(!j.title_fits)Object.assign(r,{state:'look',why:'The study is real, but the title printed is different',facts:[{kind:'title',text:'The title printed is different',title:r.hit.title,link:h.link}]});
     return r}
+  if(HALF.test(x.raw))for(const k of Object.keys(F))delete F[k];
   for(const kind of['link','page','end','volume','list','nobody']){
     if(!(kind in F))continue;const f={kind,text:F[kind]};
     if(kind==='link')Object.assign(f,{link:'https://doi.org/'+v.doi,text:st==='does not exist'?'The link does not exist':'The link opens a different paper',title:dh&&st!=='does not exist'&&slim(dh).title||null});
@@ -594,7 +691,7 @@ export function place(view,refs){
 /** One report in, one answer per source out. t is the report's words, each page opened by [[page 3]]; a Word file or a pasted list is one [[page 0]]. */
 export async function check(name,t,say=()=>{},workers=6){
   const pasted=name==='Pasted sources',R=entries(t,pasted),paged=!t.includes('[[page 0]]'),on=R.map(x=>x.page).filter(Boolean);let first=on.length?Math.min(...on):0;
-  const head={name,pages:paged?t.split('[[page ').length-1:null,words:split(t).length,total:R.length,journal:count(R,x=>x.article||x.doi)};say({kind:'start',...head});
+  const head={name,pages:paged?t.split('[[page ').length-1:null,words:split(t).length,total:R.length,journal:count(R,x=>x.article||x.doi),missed:missed(t,R)};say({kind:'start',...head});
   if(!R.length){say({kind:'end',...head});return{...head,refs:[]}}
   say({kind:'list',refs:R.map((x,i)=>({n:i,page:x.page,raw:x.raw,title:titleof(x.raw),who:who(x.raw),year:year(x.raw),check:!!(x.article||x.doi)}))});
   const out=Array(R.length).fill(null);let P=plain(t);

@@ -1,5 +1,5 @@
 import{read}from'./read.js';import{place as spot}from'./check.js';
-const $=(q,e=document)=>e.querySelector(q),body=document.body,num=n=>Number(n).toLocaleString('en-CA');
+const $=(q,e=document)=>e.querySelector(q),$$=(q,e=document)=>e.querySelectorAll(q),body=document.body,num=n=>Number(n).toLocaleString('en-CA');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const el=(h)=>{const t=document.createElement('template');t.innerHTML=h.trim();return t.content.firstChild};
 const s=(n,one,many)=>`${num(n)} ${n===1?one:many||one+'s'}`;
@@ -9,7 +9,7 @@ const SHAPE={found:'M229.66,77.66l-128,128a8,8,0,0,1-11.32,0l-56-56a8,8,0,0,1,11
  skip:'M224,128a8,8,0,0,1-8,8H40a8,8,0,0,1,0-16H216A8,8,0,0,1,224,128Z'};
 const mark=k=>`<svg class="m ${k}" viewBox="0 0 256 256" aria-hidden="true">${SHAPE[k]?`<path d="${SHAPE[k]}"/>`:`<text x="128" y="200" text-anchor="middle">${k==='fix'?'!':'?'}</text>`}</svg>`;
 const SAY={flag:'can’t be found as printed',fix:'needs correcting',look:'check by hand',again:'could not be checked',found:'found',skip:'not a journal article'};
-const GROUPS=[['flag','Can’t be found as printed'],['fix','Needs correcting'],['look','Check by hand'],['again','Could not be checked'],['found','Found'],['skip','Not journal articles, so not checked']];
+const GROUPS=[['flag','Can’t Be Found As Printed'],['fix','Needs Correcting'],['look','Check By Hand'],['again','Could Not Be Checked'],['found','Found'],['skip','Not Journal Articles, So Not Checked']];
 const R=[];let now=null,busy=false;
 
 /* ---------- reading what a source says ---------- */
@@ -20,8 +20,10 @@ function printed(x){                                   // title, authors and yea
   const raw=x.raw;
   let t=x.title||(raw.match(/[“"]([^”"]{12,})[”"]/)||raw.match(/\((?:19|20)\d\d[^)]*\)[.,:]?\s*(.+?[.?!])(?:\s|$)/)||[])[1]||'';
   t=t.replace(/\s+/g,' ').replace(/[.,]$/,'').trim();if(raw.includes(t+'?'))t+='?';
+  if(split(t)<4){const m=raw.match(/\((?:19|20)\d\d[^)]*\)[.,:]?\s*(.+?[.?!])(?:\s|$)/);if(m&&m[1].length>t.length+12&&m[1].includes(t))t=m[1].replace(/[.]$/,'')}
   return x.t={title:t.length>8?t:raw.length>140?raw.slice(0,140).replace(/\s\S*$/,'')+'…':raw,who:t.length>8?[x.who,x.year].filter(Boolean).join(', '):'',full:t.length>8};
 }
+const split=t=>t.split(' ').length;
 const work=h=>[people(h.authors||[]),h.year,h.journal].filter(Boolean).join(', ');
 const link=(u,t)=>/^https?:\/\//.test(u||'')?`<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(t)}</a>`:esc(t);
 const bare=u=>(u||'').replace(/^https?:\/\/(?:dx\.)?doi\.org\//,'');
@@ -47,9 +49,9 @@ const right=r=>{const d=r.hit&&(r.hit.doi||(/doi\.org\/(10\..+)/.exec(r.hit.link
 const flat=t=>String(t||'').toLowerCase().replace(/[^\p{L}\d]/gu,'');
 // only the link was wrong and the title is the same: showing the study again would repeat what is already on screen
 const twice=x=>right(x).length&&x.facts.length===1&&flat(x.hit.title)===flat(printed(x).title);
-const NOWD=['Could not check if this study was withdrawn','A library index did not answer. Check the report again in a few minutes.'];
+const NOWD=['Could not check if this study was withdrawn','A library index did not answer. Check the report again later.'];
 function lines(r){const l=told1(r);return r.unsure&&!r.again?[...l,NOWD]:l}
-function told1(r){return r.facts.length?[...r.facts.map(proof),...right(r)]:kind(r)==='look'?[nofact(r)]:kind(r)==='again'?[r.hit?['The study was found, but a library index did not answer','Its details could not be compared. Check the report again in a few minutes.']:['A library index did not answer','Check the report again in a few minutes.']]:[]}
+function told1(r){return r.facts.length?[...r.facts.map(proof),...right(r)]:kind(r)==='look'?[nofact(r)]:kind(r)==='again'?[r.hit?['The study was found, but a library index did not answer','Its details could not be compared. Check the report again later.']:['A library index did not answer','Check the report again later.']]:[]}
 
 /* ---------- reports ---------- */
 function add(name,data){
@@ -85,7 +87,7 @@ async function pictures(r,f){
   const M=spot(P.map(p=>({page:p,lines:f.lines[p]})),refs),K=new Set(M.map(m=>m.page));
   for(const p of P){if(!K.has(p))continue;if(r.state!=='run')return;const v=await f.picture(p,wide);if(r.state!=='run'){URL.revokeObjectURL(v.src);return}(r.urls??=[]).push(v.src);draw(r,{pics:[v],marks:M})}}
 function hear(r,e){
-  if(e.kind==='start'){r.pages=e.pages;r.total=e.total}
+  if(e.kind==='start'){r.pages=e.pages;r.total=e.total;r.missed=e.missed||[]}
   else if(e.kind==='list'){r.x=e.refs.map(x=>({...x,facts:[],state:null}));r.todo=e.refs.length;if(!r.pages)typed(r)}
   else if(e.kind==='ref'){const x=r.x[e.n],was=x.state;Object.assign(x,e);if(!was)r.done++;place(r,x);tick(r,x)}
   else if(e.kind==='closer')r.left=e.left;
@@ -111,17 +113,17 @@ function detail(r,x){
   const k=kind(x),L=lines(x),uses=x.uses||[];let h='';
   if(L.length)h+=`<dl>${L.map(([a,b])=>`<dt>${a}</dt>${b?`<dd>${b}</dd>`:''}`).join('')}</dl>`;
   if(k==='skip')h+=`<p>${esc(x.why)}. Source Check only looks up journal articles.</p>`;
-  if(x.hit&&!twice(x))h+=`${k==='found'&&!L.length?'':'<h3>The study it matches</h3>'}<p><strong>${link(x.hit.link,x.hit.title)}</strong><br>${esc(work(x.hit))}</p>`;
-  if(x.meant)h+=`<h3>${x.meant.sure?'Likely the right source':'Possible match'}</h3><p><strong>${link(x.meant.link,x.meant.title)}</strong><br>${esc(work(x.meant))}</p><p>Confirm it before using it.</p>`;
-  if(uses.length)h+=`<h3>Where the report relies on it</h3>${uses.map(u=>`<blockquote>${u.page&&r.pages?`<strong>Page ${u.page}.</strong> `:''}${esc(u.text)}</blockquote>`).join('')}`;
-  if(!printed(x).full||k==='skip')h+=`<h3>As printed</h3><p>${esc(x.raw)}</p>`;
+  if(x.hit&&!twice(x))h+=`${k==='found'&&!L.length?'':'<h3>The Study It Matches</h3>'}<p><strong>${link(x.hit.link,x.hit.title)}</strong><br>${esc(work(x.hit))}</p>`;
+  if(x.meant)h+=`<div class="best"><h3>${x.meant.sure?'Likely The Right Source':'Possible Match'}</h3><p><strong>${link(x.meant.link,x.meant.title)}</strong><br>${esc(work(x.meant))}</p><p>Confirm it before using it.</p></div>`;
+  if(uses.length)h+=`<h3>Where The Report Relies On It</h3>${uses.map(u=>`<blockquote>${u.page&&r.pages?`<strong>Page ${u.page}.</strong> `:''}${esc(u.text)}</blockquote>`).join('')}`;
+  if(!printed(x).full||k==='skip')h+=`<h3>As Printed</h3><p>${esc(x.raw)}</p>`;
   return h}
 function pick(r,n,quiet){
   const old=r.sel;r.sel=n;
   for(const[i,on]of[[old,false],[n,true]]){if(i==null||(i===n&&!on))continue;r.rows[i]?.classList.toggle('on',on);$('button',r.rows[i])?.setAttribute('aria-expanded',on);(r.spots[i]||[]).forEach(e=>e.classList.toggle('on',on))}
   if(n==null)return;const li=r.rows[n],calm=matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth';if(!li)return;
   const g=li.closest('.group');if(g.dataset.shut==='true')open(g,true);
-  if(!quiet)setTimeout(()=>{const s=$('#scroll'),a=li.getBoundingClientRect(),b=innerWidth>900?s.getBoundingClientRect():{top:60,bottom:innerHeight};if(a.top<b.top)(innerWidth>900?s:window).scrollBy({top:a.top-b.top-12,behavior:calm});else if(a.bottom>b.bottom)(innerWidth>900?s:window).scrollBy({top:Math.min(a.top-b.top-12,a.bottom-b.bottom+20),behavior:calm})},240);
+  if(!quiet)setTimeout(()=>{const s=$('#scroll'),a=li.getBoundingClientRect(),b=innerWidth>900?s.getBoundingClientRect():{top:60,bottom:innerHeight-($('#act').offsetHeight||0)};if(a.top<b.top)(innerWidth>900?s:window).scrollBy({top:a.top-b.top-12,behavior:calm});else if(a.bottom>b.bottom)(innerWidth>900?s:window).scrollBy({top:Math.min(a.top-b.top-12,a.bottom-b.bottom+20),behavior:calm})},240);
   const e=(r.spots[n]||[])[0],d=$('#desk');if(e&&innerWidth>900){const a=e.getBoundingClientRect(),b=d.getBoundingClientRect();if(a.top<b.top+60||a.bottom>b.bottom-60)d.scrollBy({top:a.top-b.top-b.height*.3,behavior:quiet?'auto':calm})}}
 
 /* ---------- right: the report, ticked ---------- */
@@ -137,7 +139,7 @@ function draw(r,e){
     r.doc.append(f)}
   const P=[...new Set([...(r.shown||[]),...e.pics.map(p=>p.page)])];r.shown=P;if(P.length)$('.name span',r.doc).textContent=P.length===1?`Source list, page ${P[0]}`:`Source list, pages ${Math.min(...P)} to ${Math.max(...P)}`}
 function typed(r){
-  r.blank?.remove();const t=el('<div class="sheet typed"><h2>Source list</h2></div>');
+  r.blank?.remove();const t=el('<div class="sheet typed"><h2>Source List</h2></div>');
   for(const x of r.x){const d=el(`<div>${esc(x.raw)}<i class="wait"></i></div>`);touch(r,x.n,d);r.marks[x.n]={f:d,e:$('i',d),typed:true};t.append(d)}
   r.doc.append(t)}
 function tick(r,x){
@@ -148,72 +150,92 @@ function tick(r,x){
 
 /* ---------- summary ---------- */
 function counts(r){const c={};for(const[k]of GROUPS)c[k]=by(r,k).length;c.all=c.flag+c.fix+c.look+c.found+c.again;return c}
+/** Part of the list that could not be read as single sources: say where, so a person looks there. */
+const gap=r=>{const p=r.missed||[],n=p.length;return n?` Part of the source list on ${n===1?`page ${p[0]}`:n<6?`pages ${p.slice(0,-1).join(', ')} and ${p[n-1]}`:`${n} pages between ${p[0]} and ${p[n-1]}`} could not be read. Check ${n===1?'that page':'those pages'} by hand.`:''};
 const unsure=r=>r.x.filter(x=>x.unsure&&!x.again).length;
 function told(r){
   const c=counts(r),w=unsure(r),late=w?` ${w===1?'One study':num(w)+' studies'} could not be checked for withdrawal, because a library index did not answer.`:'',skip=c.skip?c.skip===1?' The other one is not a journal article, so it wasn’t checked.':` The other ${num(c.skip)} are not journal articles, so they weren’t checked.`:'';
   if(!r.x.length)return['No source list found','Source Check reads the list under a heading such as References, Sources or Bibliography. This report has none it can read. You can paste the list instead.'];
-  if(!c.all)return['No journal articles to check',`This report lists ${s(r.x.length,'source')}, and none of them are journal articles. Source Check only looks up journal articles.`];
+  if(!c.all)return['No journal articles to check',`This report lists ${s(r.x.length,'source')}, and none of them are journal articles. Source Check only looks up journal articles.${gap(r)}`];
   const rest=[c.found&&`${num(c.found)} found`,c.flag&&c.fix&&`${num(c.fix)} ${c.fix===1?'needs':'need'} correcting`,(c.flag||c.fix)&&c.look&&`${num(c.look)} to check by hand`].filter(Boolean).join(', ');
-  const p=c.flag||c.fix||c.look||c.again?c.again?`${num(c.all-c.again)} of ${s(c.all,'journal source')} checked: ${rest||'none found'}. ${c.again===1?'One':num(c.again)} could not be checked, because a library index did not answer.`:`${s(c.all,'journal source')} checked: ${rest||'none found'}.`:c.all===1?'The one journal source was found.':`${c.all===2?'Both':'All '+num(c.all)} journal sources were found.`;
-  return[c.flag?`${s(c.flag,'source')} can’t be found as printed`:c.fix?`${s(c.fix,'source needs','sources need')} correcting`:c.look?`${s(c.look,'source')} to check by hand`:c.again?`${s(c.again,'source')} could not be checked`:'Nothing flagged',p+late+skip]}
+  const some=c.flag||c.fix||c.look||c.again,head=`${c.again?num(c.all-c.again)+' of ':''}${s(c.all,'journal source')} checked`,off=c.again?` ${c.again===1?'One':num(c.again)} could not be checked, because a library index did not answer.`:'';
+  const p=some?`${head}: ${rest||'none found'}.${off}`:c.all===1?'The one journal source was found.':`${c.all===2?'Both':'All '+num(c.all)} journal sources were found.`;
+  return[c.flag?`${s(c.flag,'source')} can’t be found as printed`:c.fix?`${s(c.fix,'source needs','sources need')} correcting`:c.look?`${s(c.look,'source')} to check by hand`:c.again?`${s(c.again,'source')} could not be checked`:'Nothing flagged',p+late+skip+gap(r),some?head+'.':p,(off+late+skip).trim(),gap(r).trim()]}
 /** The tab's name shows how far the check is, for a visitor who is working in another tab. */
 const TITLE=document.title;
 function name(){
   const r=R.find(r=>r.state==='run'),end=' (Source Check)',of=R.length>1?`, report ${R.indexOf(r)+1} of ${R.length}`:'';
   if(!r&&R.some(r=>r.state==='wait'))return;                              // the next report starts at once: not done yet
   document.title=r?(r.todo?`${num(r.done)} of ${num(r.todo)} checked`:'Reading the report')+of+end:now&&R.length>1?`Done: ${R.length} reports`+end:now&&now.state==='done'?'Done: '+plain(told(now)[0])+end:now&&now.state==='fail'?'Not checked'+end:TITLE}
+const SLICE=['flag','fix','look','again','found','skip'],track=(n,of)=>`<div class="track" role="progressbar" aria-label="Sources checked" aria-valuemin="0" aria-valuemax="${of}" aria-valuenow="${n}">${SLICE.map(k=>`<i class="${k}" hidden></i>`).join('')}<i class="rest" hidden></i></div>`;
+const key=c=>`<ul class="key">${GROUPS.filter(([k])=>k!=='skip'&&c[k]).map(([k,t])=>`<li><button type="button" data-go="${k}"><i class="${k}"></i>${t}<b>${num(c[k])}</b></button></li>`).join('')}</ul>`;
+function slices(T,c,rest,was){                                           // was: how wide the slices were in the bar this one replaces
+  const put=(e,n)=>{e.hidden=!n;e.style.flexGrow=n},N=[...SLICE.map(k=>c[k]||0),rest];
+  [...T.children].forEach((e,i)=>{if(was?.[i]&&N[i]&&!+e.style.flexGrow){put(e,was[i]);e.offsetWidth}put(e,N[i])})}
+/** New words in the header, the same buttons: a press on Stop is not lost when the count moves. */
+function swap(H,h){
+  const t=document.createElement('template');t.innerHTML=h;const a=[...H.children],b=[...t.content.children];
+  if(a.length!==b.length||a.some((x,i)=>x.tagName!==b[i].tagName||x.className!==b[i].className)){H.replaceChildren(t.content);return}
+  a.forEach((x,i)=>{if(x.className==='track')for(const k of['aria-valuemax','aria-valuenow'])x.setAttribute(k,b[i].getAttribute(k));else if(x.outerHTML!==b[i].outerHTML)x.replaceWith(b[i])})}
 function paint(){
   name();const v=now?(now.state==='done'||now.state==='fail'?'done':'run'):'start';body.dataset.view=now?.ask?'ask':v;
-  const nav=$('#reports');nav.hidden=R.length<2||!now;
-  if(!nav.hidden){nav.innerHTML='';for(const r of R){const c=counts(r),t=r.state==='wait'?'Waiting':r.state==='run'?(r.todo?`${r.done} of ${r.todo}`:'Reading'):r.state==='fail'?'Not read':c.flag?`${c.flag} can’t be found`:c.fix?`${c.fix} ${c.fix===1?'needs':'need'} correcting`:c.look?`${c.look} to check by hand`:c.again?`${c.again} could not be checked`:!r.x.length?'No source list':c.all?'Nothing flagged':'No journal articles';const b=el(`<button type="button" aria-current="${r===now}"><b>${esc(r.name)}</b><span class="${c.flag&&r.state==='done'?'flag':''}">${t}</span></button>`);b.onclick=()=>show(r);nav.append(b)}}
+  const nav=$('#reports');nav.hidden=now?R.length<2:!R.length;   // on the opening page even one report stays in reach
+  if(!nav.hidden){for(const r of R){const c=counts(r),t=r.state==='wait'?'Waiting':r.state==='run'?(r.todo?`${r.done} of ${r.todo}`:'Reading'):r.state==='fail'?'Not read':c.flag?`${c.flag} can’t be found`:c.fix?`${c.fix} ${c.fix===1?'needs':'need'} correcting`:c.look?`${c.look} to check by hand`:c.again?`${c.again} could not be checked`:!r.x.length?'No source list':c.all?'Nothing flagged':'No journal articles';if(!r.tab){r.tab=el(`<button type="button"><b>${esc(r.name)}</b><span></span></button>`);r.tab.onclick=()=>show(r)}const l=$('span',r.tab);r.tab.setAttribute('aria-current',r===now);l.className=c.flag&&r.state==='done'?'flag':'';if(l.textContent!==t)l.textContent=t}
+    if(R.length!==nav.children.length||R.some((r,i)=>nav.children[i]!==r.tab))nav.replaceChildren(...R.map(r=>r.tab))}   // the buttons stay the same ones, so a press is never lost
+  const can=now?.state==='done'&&now.x.length?'yes':'';if(body.dataset.act!==can){body.dataset.act=can;$('#act').innerHTML=can&&'<button type="button" class="plain" data-do="csv">Spreadsheet</button><button type="button" class="main" data-do="pdf">Save as PDF</button>'}
   if(!now)return;const r=now,H=$('#head');for(const[k]of GROUPS){const g=r.groups[k],n=by(r,k).length;g.hidden=!n;$('em',g).textContent=num(n)}
   let h='';
   if(r.state==='wait')h='<h1>Waiting its turn</h1><p>Reports are checked one at a time.</p>';
   else if(r.state==='run'){const c=counts(r),n=r.todo;h=n===undefined?'<h1>Reading the report</h1>':`<h1>Checking ${s(n,'source')}</h1><p>${r.done>=n?'All looked up. Checking for withdrawn studies.':r.left?`${num(r.done)} done. ${n-r.done===1?'The last one needs':`The last ${num(n-r.done)} need`} a slower, closer look. Keep this page open. It can take several minutes.${innerWidth>900?' The tab’s name shows the progress.':''}`:`${num(r.done)} done.`}${c.flag?` ${num(c.flag)} can’t be found so far.`:''}</p>`;
-    h+=`<div class="track" role="progressbar" aria-valuemin="0" aria-valuemax="${n||1}" aria-valuenow="${r.done}"><i></i></div><div class="row"><button type="button" class="plain" data-do="stop">Stop</button></div>`}
+    h+=`${track(r.done,n||1)}<div class="row"><button type="button" class="plain" data-do="stop">Stop</button></div>`}
   else if(r.state==='fail')h=`<h1>This report wasn’t checked</h1><p>${esc(r.error)}</p><div class="row"><button type="button" class="main" data-do="file">Choose another file</button>${r.ask?'<button type="button" class="plain" data-do="list" disabled>Check pasted list</button>':''}</div>`;
-  else{const[a,b]=told(r);h=`<h1>${a}</h1><p>${b}</p><div class="row">${r.x.length?`<button type="button" class="main" data-do="pdf">Save as PDF</button><button type="button" class="plain" data-do="csv">Spreadsheet</button>`:`<button type="button" class="main" data-do="list" disabled>Check pasted list</button><button type="button" class="plain" data-do="file">Choose another file</button>`}${counts(r).again||unsure(r)?'<button type="button" class="plain" data-do="again">Check again</button>':''}</div>`}
-  const old=$('.track i',H),was=old&&old.style.transform;if(H.dataset.h!==h){H.innerHTML=h;H.dataset.h=h}ready();
-  const bar=$('.track i',H);if(bar){if(was)bar.style.transform=was;const to=`scaleX(${r.todo?r.done/r.todo:0})`;requestAnimationFrame(()=>bar.style.transform=to)}}
+  else{const[a,b,lead,more,gone]=told(r),c=counts(r);
+    if(!r.x.length)h=`<h1>${a}</h1><p>${b}</p><div class="row"><button type="button" class="main" data-do="list" disabled>Check pasted list</button><button type="button" class="plain" data-do="file">Choose another file</button></div>`;
+    else h=(c.all?`<h1>${a}</h1><p>${lead}</p>${track(c.all,c.all)}${key(c)}`:`<h1>${a}</h1><p>${b}</p>`)+(gone?`<p class="gap">${gone}</p>`:'')+(more?`<p class="more-said">${more}</p>`:'')+(c.again||unsure(r)?'<div class="row"><button type="button" class="plain" data-do="again">Check again</button></div>':'')}
+  const was=H.dataset.of===r.name?[...$$('.track i',H)].map(e=>+e.style.flexGrow):null;if(H.dataset.h!==h){swap(H,h);H.dataset.h=h}H.dataset.of=r.name;ready();
+  const bar=$('.track',H),c=counts(r),run=r.state==='run';if(bar)slices(bar,run?c:{...c,skip:0},run?(r.todo||1)-r.done:0,was)}
 function show(r){
   if(now){now.top={list:$('#scroll').scrollTop,desk:$('#desk').scrollTop}}
-  now=r;$('#list').replaceChildren(...(r?[r.list]:[]));$('#desk').replaceChildren(...(r?[r.doc]:[]));tab('findings');paint();
+  now=r;body.dataset.paste='';scrollTo(0,0);$('#list').replaceChildren(...(r?[r.list]:[]));$('#desk').replaceChildren(...(r?[r.doc]:[]));tab('findings');paint();
   if(r){$('#scroll').scrollTop=r.top.list;$('#desk').scrollTop=r.top.desk;if(r.state==='done'&&r.sel==null&&first(r)&&innerWidth>900)pick(r,first(r).n,true)}}
 const tab=t=>{body.dataset.tab=t};
+/** From a count in the summary to the sources behind it. */
+function jump(g){tab('findings');open(g,true);const wide=innerWidth>900,s=$('#scroll'),calm=matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth';(wide?s:window).scrollBy({top:g.getBoundingClientRect().top-(wide?s.getBoundingClientRect().top:64)-8,behavior:calm})}
 
 /* ---------- start ---------- */
 function start(paste){
-  if(now)now.top={list:$('#scroll').scrollTop,desk:$('#desk').scrollTop};now=null;$('#list').replaceChildren();delete $('#head').dataset.h;paint();
-  $('#reports').hidden=!R.length;
-  $('#head').innerHTML=paste?`<h1>Paste a source list</h1><p>One source per line, the way the report prints them.</p><div class="row"><button type="button" class="main" data-do="list" disabled>Check pasted list</button><button type="button" class="plain" data-do="home">Back</button></div>`
-   :`<h1>Check the sources in a report</h1><p>Source Check looks up every journal study a report cites and shows you the ones that can’t be found or were printed wrong, with the proof.</p><div class="row"><button type="button" class="main" data-do="file">Choose files</button><button type="button" class="plain" data-do="paste">Paste a source list</button></div>`;
+  if(now)now.top={list:$('#scroll').scrollTop,desk:$('#desk').scrollTop};now=null;scrollTo(0,0);$('#list').replaceChildren();delete $('#head').dataset.h;paint();
+  $('#head').innerHTML=paste?`<h1>Paste A Source List</h1><p>One source per line, the way the report prints them.</p>`
+   :`<h1>Check The Sources In A Report</h1><p>Source Check looks up every journal study a report cites and shows you the ones that can’t be found or were printed wrong, with the proof.</p><div class="row"><button type="button" class="main" data-do="file">Choose files</button><button type="button" class="plain" data-do="paste">Paste a source list</button></div><p class="note">PDF or Word, one or several.<span> You can also drop them anywhere on this page.</span><br>Your report stays on this device. Only its source list is looked up, in public library indexes.</p>`;
   // three of these are real papers; the last one's year is printed wrong on purpose (it came out in 1963). Pasted in, all four come back as shown here
-  const k=(m,a,b)=>`<li class="${m}">${mark(m)}<p>${a}</p><span>${b}</span></li>`;
-  const d=paste?paper()
-   :el(`<div class="sheet drop"><div class="wide"><h2>Drop a report here</h2><p>PDF or Word, one or several</p></div><h3>Every source gets a mark, like this</h3><ul>${k('found','Shannon, C. E. (1948). A mathematical theory of communication. <i>Bell System Technical Journal</i>, 27(3), 379.','Found')}${k('flag','Author, A., and Writer, B. (2019). A study nobody can find. <i>Psychological Review</i>, 126(3), 345.','Can’t be found as printed. Page 345 belongs to a different article, and the journal has no record of it.')}${k('found','Turing, A. M. (1950). Computing machinery and intelligence. <i>Mind</i>, 59(236), 433.','Found')}${k('fix','Milgram, S. (1936). Behavioral study of obedience. <i>Journal of Abnormal and Social Psychology</i>, 67(4), 371.','Needs correcting. The study is real, but the year printed is wrong.')}</ul></div>`);
-  $('#desk').replaceChildren(d);$('#desk').scrollTop=0;
-  if(paste)$('textarea').focus();else d.onclick=()=>$('#file').click()}
+  const k=(m,a,b,c)=>`<li class="${m}">${mark(m)}<p>${a}</p><div><b>${b}</b>${c?`<span>${c}</span>`:''}</div></li>`;
+  const d=paste?el('<div class="ask"></div>')
+   :el(`<div class="show"><h2>Every Source Gets A Mark, Like This</h2><ul>${k('found','Shannon, C. E. (1948). A mathematical theory of communication. <i>Bell System Technical Journal</i>, 27(3), 379.','Found')}${k('flag','Author, A., and Writer, B. (2019). A study nobody can find. <i>Psychological Review</i>, 126(3), 345.','Can’t Be Found As Printed','Page 345 belongs to a different article, and the journal has no record of it.')}${k('found','Turing, A. M. (1950). Computing machinery and intelligence. <i>Mind</i>, 59(236), 433.','Found')}${k('fix','Milgram, S. (1936). Behavioral study of obedience. <i>Journal of Abnormal and Social Psychology</i>, 67(4), 371.','Needs Correcting','The study is real, but the year printed is wrong.')}</ul></div>`);
+  if(paste)d.append(paper(),el('<div class="row"><button type="button" class="main" data-do="list" disabled>Check pasted list</button><button type="button" class="plain" data-do="home">Back</button></div>'));
+  $('#desk').replaceChildren(d);$('#desk').scrollTop=0;body.dataset.paste=paste?'yes':'';
+  if(paste)$('textarea').focus()}
 
 /* ---------- taking the findings away ---------- */
 const plain=h=>{const d=document.createElement('div');d.innerHTML=h;return d.textContent};
 function save(n,b){const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=n;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1e3)}
 const base=r=>r.name.replace(/\.[a-z]+$/i,'');
 function csv(r){
-  const q=v=>{v=String(v??'');if(/^[=+\-@\t]/.test(v))v="'"+v;return'"'+v.replace(/"/g,'""')+'"'},W={flag:'Can’t be found as printed',fix:'Needs correcting',look:'Check by hand',again:'Could not be checked',found:'Found',skip:'Not checked, not a journal article'};
-  const rows=[['Source','Result','Page','As printed','Proof','Study found','Link','Likely the right source','Link to it','Where the report relies on it']];
+  const q=v=>{v=String(v??'');if(/^[=+\-@\t]/.test(v))v="'"+v;return'"'+v.replace(/"/g,'""')+'"'},W={...Object.fromEntries(GROUPS),skip:'Not A Journal Article, So Not Checked'};
+  const rows=[['Source','Result','Page','As Printed','Proof','Study Found','Link','Likely The Right Source','Link To It','Where The Report Relies On It']];
   for(const x of r.x)rows.push([x.n+1,W[kind(x)],r.pages?x.page:'',x.raw,lines(x).map(([a,b])=>a+(b?': '+plain(b):'')).join('. '),x.hit?.title,x.hit?.link,x.meant?(x.meant.sure?'':'Possible match: ')+x.meant.title:'',x.meant?.link,(x.uses||[]).map(u=>(u.page&&r.pages?`Page ${u.page}: `:'')+u.text).join(' ')]);
+  for(const p of r.missed||[])rows.push(['','Could not be read',p,'','Part of the source list on this page could not be read. Check the page by hand.']);
   save(base(r)+' source check.csv',new Blob(['\ufeff'+rows.map(l=>l.map(q).join(',')).join('\r\n')],{type:'text/csv'}))}
 function pdf(r){
-  const[a,b]=told(r),art=x=>`<article><h3>${esc(printed(x).title)}</h3><div>${esc([printed(x).who,x.page&&r.pages?'printed on page '+x.page:''].filter(Boolean).join(', '))}</div><dl><dt>As printed</dt><dd>${esc(x.raw)}</dd>${lines(x).map(([a,b])=>`<dt>${a}</dt><dd>${b}</dd>`).join('')}${x.hit&&!twice(x)?`<dt>The study it matches</dt><dd>${esc(x.hit.title)}. ${esc(work(x.hit))}. ${esc(x.hit.link)}</dd>`:''}${x.meant?`<dt>${x.meant.sure?'Likely the right source':'Possible match'}</dt><dd>${esc(x.meant.title)}. ${esc(work(x.meant))}. ${esc(x.meant.link)}</dd>`:''}${(x.uses||[]).length?`<dt>Where the report relies on it</dt><dd>${x.uses.map(u=>`<p>${u.page&&r.pages?`Page ${u.page}. `:''}${esc(u.text)}</p>`).join('')}</dd>`:''}</dl></article>`;
-  const part=(k,t)=>by(r,k).length?`<h2>${t}</h2>${by(r,k).map(art).join('')}`:'';
-  $('#print').innerHTML=`<h1>${a}</h1><p class="top">${esc(r.name)}<br>${b}<br>Checked on ${new Date().toLocaleDateString('en-CA',{year:'numeric',month:'long',day:'numeric'})} against Crossref, OpenAlex, Europe PMC and DataCite. Confirm a suggested source before using it.</p>${part('flag','Can’t be found as printed')}${part('fix','Needs correcting')}${part('look','Check by hand')}<h2>Every source</h2><table><tbody>${r.x.map(x=>`<tr><td>${x.n+1}</td><td>${esc(x.raw)}</td><td>${{flag:'Can’t be found as printed',fix:'Needs correcting',look:'Check by hand',again:'Could not be checked',found:'Found',skip:'Not checked'}[kind(x)]}</td></tr>`).join('')}</tbody></table>`;
+  const[a,b,lead,more,gone]=told(r),c=counts(r),art=x=>`<article><h3>${esc(printed(x).title)}</h3><div>${esc([printed(x).who,x.page&&r.pages?'printed on page '+x.page:''].filter(Boolean).join(', '))}</div><dl><dt>As Printed</dt><dd>${esc(x.raw)}</dd>${lines(x).map(([a,b])=>`<dt>${a}</dt><dd>${b}</dd>`).join('')}${x.hit&&!twice(x)?`<dt>The Study It Matches</dt><dd>${esc(x.hit.title)}. ${esc(work(x.hit))}. ${esc(x.hit.link)}</dd>`:''}${x.meant?`<dt>${x.meant.sure?'Likely The Right Source':'Possible Match'}</dt><dd>${esc(x.meant.title)}. ${esc(work(x.meant))}. ${esc(x.meant.link)}</dd>`:''}${(x.uses||[]).length?`<dt>Where The Report Relies On It</dt><dd>${x.uses.map(u=>`<p>${u.page&&r.pages?`Page ${u.page}. `:''}${esc(u.text)}</p>`).join('')}</dd>`:''}</dl></article>`;
+  const part=(k,t)=>by(r,k).length?`<h2>${t} <em>${num(by(r,k).length)}</em></h2>${by(r,k).map(art).join('')}`:'';
+  $('#print').innerHTML=`<h1>${a}</h1><p class="name-of">${esc(r.name)}</p>${c.all?`<p class="top">${lead}</p><div class="track">${SLICE.slice(0,5).map(k=>c[k]?`<i class="${k}" style="flex-grow:${c[k]}"></i>`:'').join('')}</div><p class="counts">${GROUPS.slice(0,5).map(([k,t])=>c[k]?`<span><i class="${k}"></i>${t} <b>${num(c[k])}</b></span>`:'').join('')}</p>`:`<p class="top">${b}</p>`}${c.all&&gone?`<p class="gap">${gone}</p>`:''}<p class="small">${c.all&&more?more+' ':''}Checked on ${new Date().toLocaleDateString('en-CA',{year:'numeric',month:'long',day:'numeric'})} against Crossref, OpenAlex, Europe PMC and DataCite. Confirm a suggested source before using it.</p>${part('flag','Can’t Be Found As Printed')}${part('fix','Needs Correcting')}${part('look','Check By Hand')}<h2>Every Source <em>${num(r.x.length)}</em></h2><table><tbody>${r.x.map(x=>`<tr class="${kind(x)}"><td>${x.n+1}</td><td>${esc(x.raw)}</td><td>${{...Object.fromEntries(GROUPS),skip:'Not Checked'}[kind(x)]}</td></tr>`).join('')}</tbody></table>`;
   const t=document.title;document.title=base(r)+' source check';window.print();document.title=t}
 
 const DO={file:()=>$('#file').click(),paste:()=>start(true),home:()=>start(),csv:()=>csv(now),pdf:()=>pdf(now),
  list:()=>{const v=$('textarea').value.trim();if(v){show(add('Pasted sources',new Blob([v])));next()}},
  stop:()=>{const r=now;r.state='gone';if(r.quit){W?.terminate();W=null;r.quit({told:'Stopped'})}r.urls?.forEach(u=>URL.revokeObjectURL(u));R.splice(R.indexOf(r),1);R.length?show(R[0]):start()},
  again:()=>{const r=now,i=R.indexOf(r),n=add(r.name,r.data);R.pop();R.splice(i,1,n);show(n);next()}};
-document.addEventListener('click',e=>{const b=e.target.closest('[data-do]');if(b)DO[b.dataset.do]()});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-do]'),g=e.target.closest('[data-go]');if(b)DO[b.dataset.do]();if(g)jump(now.groups[g.dataset.go])});
 $('#tabs').onclick=e=>{const t=e.target.dataset.tab;if(t){tab(t);scrollTo(0,0)}};
 $('#home').onclick=$('#more').onclick=()=>start();
 $('#file').onchange=e=>{take(e.target.files);e.target.value=''};
