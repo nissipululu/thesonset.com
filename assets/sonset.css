@@ -578,4 +578,4 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
   .ft address{padding-top:6px;font-size:14px;line-height:21px}
 }
 .ft-c p:last-child{max-width:13.6em}
-@media (max-width:349px){.ft{column-gap:18px}}
+@media (max-width:349px){.ft{column-gap:14px;font-size:14px}}
