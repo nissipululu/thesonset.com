@@ -1,0 +1,7 @@
+The files in this folder are Pyodide 314.0.8, unchanged: Python 3.14.2 and its standard library, built for browsers.
+
+Pyodide is subject to the terms of the Mozilla Public License, v. 2.0. A copy of that licence is at https://mozilla.org/MPL/2.0/
+Its source code is at https://github.com/pyodide/pyodide/tree/314.0.8
+
+Python is subject to the Python Software Foundation License: https://docs.python.org/3/license.html
+SQLite, which is part of it, is in the public domain: https://www.sqlite.org/copyright.html

@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Money Investigator: Find Payments That Look Wrong</title>
+<meta name="description" content="Drop in a list of what you paid. Money Investigator checks every payment inside your browser and shows the few worth asking about, like a bill paid twice.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; worker-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer"><meta name="theme-color" content="#F4F4F7">
+<link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32.png"><link rel="icon" type="image/png" sizes="48x48" href="/assets/favicon-48.png"><link rel="icon" type="image/png" sizes="192x192" href="/assets/icon-192.png"><link rel="apple-touch-icon" sizes="180x180" href="/assets/apple-touch-icon.png">
+<link rel="canonical" href="https://www.thesonset.com/moneyinvestigator/">
+<meta property="og:type" content="website"><meta property="og:site_name" content="Money Investigator"><meta property="og:url" content="https://www.thesonset.com/moneyinvestigator/"><meta property="og:title" content="Money Investigator: Find Payments That Look Wrong"><meta property="og:description" content="Drop in a list of what you paid. Money Investigator checks every payment inside your browser and shows the few worth asking about, like a bill paid twice."><meta property="og:image" content="https://www.thesonset.com/moneyinvestigator/card.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="A list of payments with two rows marked, and the question: Was This Bill Paid Twice?"><meta name="twitter:card" content="summary_large_image">
+<link rel="preload" href="inter.woff" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="shared.css?v=eb1a4f47"><link rel="stylesheet" href="home.css?v=eb1a4f47" id="look1"><link rel="stylesheet" href="results.css?v=eb1a4f47" id="look2" media="not all">
+<script type="module" src="app.js?v=eb1a4f47"></script>
+<template id="results">
+<div class="app" id="app">
+  <header class="top">
+    <div class="brand"><b>Money Investigator</b><a id="home" href="./">Your Files</a></div>
+    <div class="tabs" role="tablist">
+      <button role="tab" id="tq" aria-selected="true">To Ask About</button>
+      <button role="tab" id="tr" aria-selected="false">Set Aside<span id="gone"></span></button>
+      <button role="tab" id="ta" aria-selected="false" hidden>Ask<em> Anything</em></button>
+    </div>
+    <span class="from" id="from"></span>
+  </header>
+  <nav class="list" id="list" aria-label="Questions">
+    <div class="find">
+      <div class="intro"><b id="count"></b><span id="intro"></span></div>
+      <div class="field" id="field"><input id="find" type="search" placeholder="Search Questions" aria-label="Search Questions" autocomplete="off"></div>
+      <div class="sorts" id="sorts">
+        <select id="dept" aria-label="Department"></select>
+        <select id="sort" aria-label="Order"><option value="money">Most Money</option><option value="new">Newest</option><option value="old">Oldest</option></select>
+      </div>
+    </div>
+    <div class="rows" id="rows"></div>
+  </nav>
+  <div class="work" id="work">
+    <main><div class="sheet" id="sheet" tabindex="-1"></div></main>
+    <aside class="pay" id="pay" aria-label="Payments"></aside>
+    <div class="foot">
+      <form class="draft" id="draft" hidden><label for="msg" id="msgto" tabindex="-1">Message To Send</label><textarea id="msg"></textarea><div><button class="btn go" type="submit">Copy Message</button><button class="btn low" type="button" id="cancel">Cancel</button><small id="note">Nothing is sent from here.</small></div></form>
+      <div class="act" id="act"></div>
+    </div>
+  </div>
+  <section class="ruled" id="ruled" hidden></section>
+  <section class="ruled" id="askp" hidden></section>
+</div>
+<div class="toast" id="toast" role="status" hidden></div>
+</template>
+</head>
+<body>
+<header class="top"><div class="brand"><b>Money Investigator</b><a href="./" id="all" hidden>Your Files</a></div><p class="by">Made By <a class="link" href="https://www.thesonset.com/">Sonset Inc.</a></p></header>
+<main id="main"><div class="in" id="in">
+<div class="hero">
+  <h1 class="home">Find Payments That Look Wrong</h1>
+  <p class="lead">Drop in a list of what you paid. It checks every payment and shows you the few worth asking about, like a bill paid twice.</p>
+  <div class="drop"><strong><span class="mouse">Drop Your Files Here</span><span class="touch">Open Your Files</span></strong><p>One or many. CSV, Excel, or downloads from your bank or bookkeeping.</p><div class="two"><button class="btn go big" id="choose">Choose Files</button><button class="btn low big" id="example">See An Example</button></div></div>
+  <noscript><p class="err">Turn on JavaScript to use the checker.</p></noscript>
+  <p class="small safe">Your files are read inside this page. They never leave your device.</p>
+  <p class="err" id="err" role="alert" hidden></p>
+</div>
+<div id="mine"></div>
+<section class="part">
+  <h2 class="loud">442 Payments In. 10 Questions Out.</h2>
+  <p class="lead">These are the payments of Lanternfold Events, a made up events company. <a class="link" href="example.csv?v=eb1a4f47" download="Lanternfold Events Payments.csv">Save the list</a> and <span class="mouse">drop it in</span><span class="touch">open it</span> above to watch it being checked.</p>
+  <div class="both">
+    <div class="goes">
+      <h3>What Goes In</h3>
+      <table><thead><tr><th>Date</th><th>Paid To</th><th>What For</th><th>Bill</th><th>Amount</th></tr></thead><tbody><tr><td>Mar 6</td><td>Norrin Power<small>electricity</small></td><td>electricity</td><td>30063</td><td>$586.03</td></tr><tr class="on"><td>Mar 10</td><td>Vellmar Stage Hire<small>risers for the spring gala</small></td><td>risers for the spring gala</td><td>20418</td><td>$1,864.50</td></tr><tr class="far"><td>Mar 11</td><td>Brushwell Cleaning<small>4 visits</small></td><td>4 visits</td><td>26150</td><td>$380.00</td></tr><tr><td>Mar 16</td><td>Halmond Catering<small>food, spring gala</small></td><td>food, spring gala</td><td>29093</td><td>$3,024.00</td></tr><tr class="far"><td>Mar 18</td><td>Tolbeck Waste<small>3 bins</small></td><td>3 bins</td><td>4571</td><td>$187.50</td></tr><tr class="far"><td>Mar 20</td><td>Fernlace Linens<small>table linens, spring gala</small></td><td>table linens, spring gala</td><td>32189</td><td>$783.00</td></tr><tr class="on"><td>Mar 24</td><td>Vellmar Stage Hire<small>risers, spring gala</small></td><td>risers, spring gala</td><td>20418</td><td>$1,864.50</td></tr><tr><td>Mar 25</td><td>Marrowby Staffing<small>set up crew, spring gala</small></td><td>set up crew, spring gala</td><td>11695</td><td>$1,128.00</td></tr></tbody></table>
+    </div>
+    <div class="comes">
+      <h3>What Comes Out</h3>
+      <p class="says">Was This Bill Paid Twice?</p>
+      <p>$1,864.50 was paid on Mar 10, 2026 and again on Mar 24, 2026, and bill 20418 is on both.</p>
+      <button class="btn big" id="see">See All 10 Questions</button>
+      <div class="too"><h3>Also Asked</h3><button data-see="A27c251bc08d9173">Did This Money Ever Come Back?</button><button data-see="A3e4a5c154faa7d9">Was The Deposit Ever Taken Off The Bill?</button><button data-see="A0d3f92d327bf795">Why Is The Charge More Than The Note Says?</button></div>
+    </div>
+  </div>
+</section>
+<div class="part ways">
+  <section><h2>Reads The Notes</h2><p>A garage bill in May says van 2 was sold. The insurance on van 2 was still being paid in November. It puts the two together and asks why.</p><button class="link" data-see="Afbec1ae3d047ef8">See That Question</button></section>
+  <section><h2>Runs Offline</h2><p>The whole checker runs inside this page, with no account and no AI service. Your files are never uploaded. Once you have opened a file, it works without internet too. You can even close the page and open it again.</p></section>
+</div>
+<section class="part">
+  <h2 class="loud">Tested Blind</h2>
+  <p class="lead">We gave it six made up companies it had never seen. They held 84 planted problems and 84 harmless cases that only look odd.</p>
+  <ul class="nums"><li><b>65</b><span>Of 84 Planted Problems Found</span></li><li><b>2</b><span>Of 84 Harmless Cases Flagged</span></li><li><b>5</b><span>Questions That Led Nowhere</span></li></ul>
+</section>
+<p class="small end">The example company, its people, its suppliers and its payments are all made up.</p>
+</div></main>
+<input type="file" id="pick" hidden multiple accept=".csv,.tsv,.txt,.xlsx,.xlsm,.ofx,.qfx,.qbo,.pdf,.xls,.numbers">
+</body>
+</html>
