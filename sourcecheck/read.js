@@ -1,5 +1,5 @@
 // Opens a report inside the browser and takes out its words. Nothing is sent anywhere.
-import{inner,unescape}from'./check.js';
+import{inner,unescape}from'./check.js?v=10';
 const told=t=>Object.assign(Error(t),{told:t}),{squash,strip}=inner;
 let lib;const pdfjs=()=>lib??=import('./pdf/pdf.min.js').then(m=>{m.GlobalWorkerOptions.workerSrc=new URL('./pdf/pdf.worker.min.js',import.meta.url).href;return m});
 
