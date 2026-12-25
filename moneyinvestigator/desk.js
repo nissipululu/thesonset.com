@@ -1,5 +1,5 @@
 import { loadPyodide } from "./engine-314.0.8/pyodide.mjs";
-const me = new URL(import.meta.url), LONG = me.searchParams.has("long"), AT = "/desk/files/", SIZE = 14168111;
+const me = new URL(import.meta.url), LONG = me.searchParams.has("long"), AT = "/desk/files/", SIZE = 14719138;
 let py, FS, handle;
 const dirs = () => FS.readdir(AT).filter(x => x[0] !== "." && x !== "example"), of = i => FS.analyzePath(AT + i).exists ? FS.readdir(AT + i).filter(x => x[0] !== ".").map(x => i + "/" + x) : [], every = () => dirs().flatMap(of);
 const put = (p, b) => { FS.mkdirTree(AT + p.split("/")[0]); FS.writeFile(AT + p, b) }, sign = p => { const s = FS.stat(AT + p); return [s.ino, s.size, +s.mtime].join() }, wipe = i => { of(i).forEach(p => FS.unlink(AT + p)); FS.rmdir(AT + i) };
@@ -40,7 +40,7 @@ async function start() {
 const DO = {
   async call({ m, p, b }) {
     await fresh(); const [, , what, i] = p.split("?")[0].split("/");
-    if (what === "join") await need(JSON.parse(b).ids.flatMap(near)); else if (i && ["look", "start", "ask", "remove"].includes(what)) await need(near(i));
+    if (what === "join") await need(JSON.parse(b).ids.flatMap(near)); else if (i && (["look", "start", "ask", "remove"].includes(what) || what === "result" && !FS.analyzePath(AT + i + "/ideas.json").exists)) await need(near(i));
     const r = handle(m, p, b), [code, text] = r.toJs(); r.destroy(); const wait = py.runPython("desk.waiting()"); await keep(); return [{ code, text, wait, kept: !!kept.db }];
   },
   async take({ id }) { await need(near(id)); const v = near(id).flatMap(of).map(p => [p, FS.readFile(AT + p)]); return [v, v.map(x => x[1].buffer)] },

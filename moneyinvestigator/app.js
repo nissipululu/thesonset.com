@@ -91,7 +91,7 @@ function run(id,f){
   if($('rules'))$('rules').onclick=go;
 }
 function group(id,f){
-  const v=f.files,stuck=v.filter(x=>!x.n).length,tag=x=>!x.n?['Needs A Fix',1]:!x.sure?['Check The Dates',1]:x.twice===x.n?['Already In Another File']:x.twice?[many(x.twice,'Repeat')+' Counted Once']:['Ready'];
+  const v=f.files,stuck=v.filter(x=>!x.n).length,tag=x=>!x.n?['Needs A Fix',1]:!x.sure?['Check The Dates',1]:x.sales?['Looks Like Sales',1]:x.twice===x.n?['Already In Another File']:x.twice?[many(x.twice,'Repeat')+' Counted Once']:['Ready'];
   put(`<h1>Is This Right?</h1>${f.n?`<p class="lead">${day(f.start)} To ${day(f.end)}</p>${facts([[num(f.n),'Payments'+(f.more?' So Far':'')],[num(v.length),v.length===1?'File':'Files'],...went(f)])}`:''}
   ${stuck?`<p class="err" role="alert">${stuck===1?'One file':num(stuck)+' files'} could not be read yet. Open ${stuck===1?'it':'them'} to fix ${stuck===1?'it':'them'}, or remove ${stuck===1?'it':'them'}.</p>`:''}
   ${f.same.map(([a,b])=>`<p class="err" role="alert">${esc(a)} and ${esc(b)} seem to list the same spending, like your books and your bank. Every payment would look paid twice. Remove one of them.</p>`).join('')}
@@ -108,6 +108,8 @@ async function check(id,s){
   const which=two?`<div role="radiogroup" aria-labelledby="dq"><b class="h" id="dq">Which Day Is ${esc(amb)}?</b>${['mdy','dmy'].map(o=>`<label class="pick"><input type="radio" name="order" value="${o}"${f.order===o?' checked':''}><span>${sw[o]}</span></label>`).join('')}</div>`:'';
   put(`<h1>Is This Right?</h1>${f.in||ok?`<p class="lead">${f.in?esc(f.name)+(ok?', ':''):''}${ok?day(f.start)+' To '+day(f.end):''}</p>`:''}${ok?`${facts([[num(f.n),(f.n===1?'Payment':'Payments')+(f.more?' So Far':'')],[num(f.who),f.who===1?'Supplier':'Suppliers'],...went(f)])}
   <div class="grid few"><table><thead><tr><th>Date</th><th>Paid To</th><th>Amount</th></tr></thead><tbody>${f.sample.slice(0,4).map(x=>`<tr><td>${day(x.day)}</td><td><span>${esc(x.who||'No Name')}</span></td><td>${usd(Math.abs(x.cents))}${x.cents<0?(f.back>.2*f.out?' In':' Back'):''}</td></tr>`).join('')}</tbody></table></div>`:`<p class="err" role="alert">${has('date')?(has('amount')||has('out')||has('in')?'No row has both a date and an amount with these columns.':'Choose the column with the amount.'):'Choose the column with the date.'}</p>`}
+  ${ok&&f.sales?'<p class="err" role="alert">This looks like a list of sales. Only money that was paid out can be checked, so open a list of what was paid, like a bank or card file.</p>':''}
+  ${ok&&f.never?`<p class="small under">${/^[A-Z]{3}(, [A-Z]{3})*$/.test(f.said)?`${many(f.never,'row')} in ${esc(f.said.replace(/, ([A-Z]{3})$/,' and $1'))} not counted, because the rest of the file is in another currency.`:`${many(f.never,'payment')} not counted, because the file says “${esc(f.said)}”.`}</p>`:''}
   ${ok&&f.bad?`<p class="small under">${many(f.bad,'row')} left out, with no date or no amount. ${f.left[0]?'The first is row '+num(f.left[0][0])+': '+esc(f.left[0][1])+'.':''}</p>`:''}
   <details class="fix" id="fix"${!ok||fix===id?' open':''}><summary>Not Right? Fix It Here</summary>
   ${(f.sure&&which)||one||f.tabs.length>1?`<div class="asks">${f.sure?which:''}
@@ -220,22 +222,22 @@ function plot(c){
     const top=Math.max(c.total,L*1.12),near=R.every(r=>r[0].slice(0,4)===R[0][0].slice(0,4)),w=x=>x/top*100,few=R.length<=4,at=w(L)*W/100;
     return `<div class="plot pieces"><div class="track" style="width:${w(c.total)}%">${R.map((r,i)=>`<button data-r="${i}" style="flex:${Math.abs(r[1])} 1 0" aria-label="${day(r[0])}, ${usd(r[1])}"></button>`).join('')}<div class="lim${at+LIM.length*7+10>W?' flip':''}" style="left:${L/c.total*100}%"><span>${LIM}</span></div></div>${few?`<div class="cap" style="width:${w(c.total)}%">${R.map(r=>`<div style="flex:${Math.abs(r[1])} 1 0">${usd(r[1])}<small>${near?day(r[0]).split(',')[0]:day(r[0])}</small></div>`).join('')}</div>`:''}<p class="sum">Together ${usd(c.total)}, which is ${usd(c.total-L)} over the limit for one purchase.</p></div>`}
   if(c.chart==='twice'){
-    const top=Math.max(...R.map(r=>r[1])),gap=Math.round((new Date(R[R.length-1][0])-new Date(R[0][0]))/864e5),same=R.every(r=>r[1]===R[0][1]);
+    const top=Math.max(...R.map(r=>Math.abs(r[1]))),gap=Math.round((new Date(R[R.length-1][0])-new Date(R[0][0]))/864e5),same=R.every(r=>r[1]===R[0][1]);
     return `<div class="plot"><div class="twice" style="--sum:${Math.ceil(Math.max(...R.map(r=>usd(r[1]).replace(/[.,]/g,"").length+usd(r[1]).replace(/[^.,]/g,"").length*.5))*11)}px">${R.map((r,i)=>`<button data-r="${i}"><small>${day(r[0])}</small><s style="width:${Math.abs(r[1])/top*100}%"></s><em>${usd(r[1])}</em></button>`).join('')}</div><p class="sum">${c.sum!==undefined?esc(c.sum):(same?'The same amount to the cent':'Two linked amounts')+`, ${gap?gap+(gap>1?' days':' day')+' apart':'on the same day'}. `+(same?`If it is one bill, ${usd(c.back)} is owed back.`:`If it is one bill, up to ${usd(c.back)} is owed back.`)}</p></div>`}
-  const H=230,l=52,b=26,t=20,t0=+new Date(R[0][0]),t1=+new Date(R[R.length-1][0]),days=Math.round((t1-t0)/864e5)+1,max=Math.max(...R.map(r=>r[1])),step=[1000,2000,5000,10000,20000,50000,100000,200000,500000,1e6,2e6,5e6].find(s=>max/s<=4.6)||1e7,top=Math.max(max,L&&max>L/2?L*1.08:0),y=v=>H-b-(H-b-t)*v/top;
+  const IN=R.every(r=>r[1]<=0),size=r=>IN?-r[1]:r[1],H=230,l=52,b=26,t=20,t0=+new Date(R[0][0]),t1=+new Date(R[R.length-1][0]),days=Math.round((t1-t0)/864e5)+1,max=Math.max(...R.map(size)),step=[1000,2000,5000,10000,20000,50000,100000,200000,500000,1e6,2e6,5e6].find(s=>max/s<=4.6)||1e7,top=Math.max(max,L&&max>L/2?L*1.08:0),y=v=>H-b-(H-b-t)*v/top;
   const per={};R.forEach(r=>per[r[0]]=(per[r[0]]||0)+1);const most=Math.max(...Object.values(per)),dw=(W-l)/days,bw=dw>=12?Math.max(2,Math.min(9,(dw-4)/most-1)):6,k={};
   const x=r=>{const n=k[r[0]]=(k[r[0]]||0)+1;return Math.min(l+(new Date(r[0])-t0)/864e5*dw,W-per[r[0]]*(bw+1.5))+(n-1)*(bw+1.5)};
   let g='';for(let v=0;v<=top;v+=step)g+=`<line x1="${l}" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="${v?'#ECECF1':'#D7D8E1'}"/><text x="${l-10}" y="${y(v)+4}" text-anchor="end">${usd(v,0)}</text>`;
   if(L&&top>=L)g+=`<line x1="${l}" x2="${W}" y1="${y(L)}" y2="${y(L)}" stroke="#151724" stroke-width="2" stroke-linecap="round"/>`;
-  const spots=R.map(x),wide=LIM.length*5.9;let lx=W,least=1e9;for(let X=W;least&&X-wide>l;X-=6){const o=R.reduce((a,r,i)=>a+(r[1]>L?Math.max(0,Math.min(X+3,spots[i]+bw)-Math.max(X-wide-3,spots[i])):0),0);if(o<least){least=o;lx=X}}const words=L&&top>=L?`<text class="at" x="${lx}" y="${y(L)-7}" text-anchor="end" style="fill:#151724;font-weight:500">${LIM}</text>`:'';
+  const spots=R.map(x),wide=LIM.length*5.9;let lx=W,least=1e9;for(let X=W;least&&X-wide>l;X-=6){const o=R.reduce((a,r,i)=>a+(size(r)>L?Math.max(0,Math.min(X+3,spots[i]+bw)-Math.max(X-wide-3,spots[i])):0),0);if(o<least){least=o;lx=X}}const words=L&&top>=L?`<text class="at" x="${lx}" y="${y(L)-7}" text-anchor="end" style="fill:#151724;font-weight:500">${LIM}</text>`:'';
   const ticks=[];if(days>45){const d=new Date(R[0][0].slice(0,7)+'-01T00:00Z');while(+d<=t1){if(+d>=t0)ticks.push([+d,M[d.getUTCMonth()]+(d.getUTCMonth()===0||!ticks.length?' '+d.getUTCFullYear():'')]);d.setUTCMonth(d.getUTCMonth()+1)}}else Object.keys(per).forEach((d,i,a)=>{ticks.push([+new Date(d),M[+d.slice(5,7)-1]+' '+ +d.slice(8)])});
   let end=-99;g+=ticks.map(([d,s])=>{const w=s.length*6.9,X=Math.min(l+(d-t0)/864e5*dw,W-w);if(X<end+10)return '';end=X+w;return `<text x="${X}" y="${H-6}">${s}</text>`}).join('');
-  return `<div class="plot time${bw<5?' thin':''}"><svg viewBox="0 0 ${W} ${H}" style="width:${W}px" role="img" aria-label="${R.length} payments over ${days} days">${g}${R.map((r,i)=>{const X=spots[i],h=Math.max(2,H-b-y(r[1]));const q=Math.min(3.5,bw/2,h);return `<path class="bar" data-r="${i}" d="M${X},${H-b}v${q-h}q0,${-q} ${q},${-q}h${bw-2*q}q${q},0 ${q},${q}v${h-q}z"/><rect class="hit" data-r="${i}" x="${X-.7}" y="${t}" width="${bw+1.5}" height="${H-b-t}"/>`}).join('')}${words}</svg></div>`;
+  return `<div class="plot time${bw<5?' thin':''}"><svg viewBox="0 0 ${W} ${H}" style="width:${W}px" role="img" aria-label="${R.length} payments over ${days} days">${g}${R.map((r,i)=>{const X=spots[i],h=Math.max(2,H-b-y(size(r)));const q=Math.min(3.5,bw/2,h);return `<path class="bar" data-r="${i}" d="M${X},${H-b}v${q-h}q0,${-q} ${q},${-q}h${bw-2*q}q${q},0 ${q},${q}v${h-q}z"/><rect class="hit" data-r="${i}" x="${X-.7}" y="${t}" width="${bw+1.5}" height="${H-b-t}"/>`}).join('')}${words}</svg></div>`;
 }
 
 function signed(c){
   const n=DESK?[...new Set(c.rows.map(r=>r[2]).filter(Boolean))]:[],w=n.length===2?n.join(' and '):n.length>2?'':c.who;
-  return w&&w!==c.title?', '+esc(w):c.dept?', '+esc(c.dept):'';
+  return w&&w!==c.title&&!(/^2 /.test(w)&&/ and /.test(c.title))?', '+esc(w):c.dept?', '+esc(c.dept):'';
 }
 function across(R){return R.length<2||R.some(r=>r[1]<0)?'':'In '+num(R.length)+' Payments'}
 function show(c,go){
@@ -291,9 +293,10 @@ $('ruled').onclick=e=>{if(e.target.closest('.flat'))e.preventDefault()};
 function tab(r){r=+r;$('ruled').hidden=r!==1;$('askp').hidden=r!==2;['list','work'].forEach(i=>$(i).hidden=r>0);['tq','tr','ta'].forEach((i,n)=>$(i).setAttribute('aria-selected',n===r));if(r){shut();$('ruled').scrollTop=0;if(innerWidth<=760)scrollTo(0,0)}if(r===2&&matchMedia('(hover:hover)').matches)$('ask').focus({preventScroll:true})}
 
 const ASKS=SERVED.asks;
+const tries=()=>(SERVED.ideas&&SERVED.ideas[0]?SERVED.ideas:(!/ to [A-Z]/.test(DATA.source||'')?['Who did we pay the most?','What were the 10 biggest payments?','How many suppliers did we pay?','Which payments look strange?']:['Who did we pay the most?','How much did we spend each month?','Which suppliers went up the most?','Which payments look strange?'])).map(t=>`<button type="button" class="btn" data-try="${t}">${caps(t)}</button>`).join('');
 function askp(){
   $('askp').innerHTML=`<div class="ask"><h1>Ask Anything About These Payments</h1><form id="askf"><input id="ask" type="text" maxlength="400" placeholder="Type A Question" aria-label="Your question" autocomplete="off"><button class="btn go" id="asks">Ask</button></form>
-  <div class="tries">${(!/ to [A-Z]/.test(DATA.source||'')?['Who did we pay the most?','What were the 10 biggest payments?','How many suppliers did we pay?','Which payments look strange?']:['Who did we pay the most?','How much did we spend each month?','Which suppliers went up the most?','Which payments look strange?']).map(t=>`<button type="button" class="btn" data-try="${t}">${caps(t)}</button>`).join('')}</div>
+  <div class="tries">${tries()}</div>
   <p class="small">Answered inside this page, and nothing leaves it.</p><div id="answers" aria-live="polite">${ASKS.map(said).reverse().join('')}</div></div>`;
   $('askf').onsubmit=e=>{e.preventDefault();ask($('ask').value)};
   $('askp').onclick=e=>{const t=e.target.closest('button');if(!t)return;if(t.dataset.try)ask(t.dataset.try);if(t.dataset.all!==undefined){t.closest('.ans').classList.remove('few');t.parentNode.remove()}};
@@ -304,7 +307,8 @@ const fold=a=>{const has=i=>a.num.includes(i),sum=i=>has(i)&&a.rows.some(r=>/\d\
   const tell=(r,i)=>{const v=told(a,r,i),h=caps(a.head[i]);return !v?'':/^(date|first day|note|question)$/i.test(h)?v:has(i)&&!sum(i)&&/s$/.test(h)?v+' '+(v==='1'?h.slice(0,-1):h):h+' '+v};
   const small=v=>v.filter(Boolean).map(x=>`<small class="fold">${esc(x)}</small>`).join('');
   return {as:i=>(i===who?'who':i===lead?'':'off')+(has(i)?' n':'')+(date[i]?' d':''),under:(r,i)=>i===who?small(rest.filter(j=>j!==side).map(j=>tell(r,j))):i===lead&&side>=0?small([tell(r,side)]):''}};
-const said=a=>{const n=a.rows.length,few=n>10,F=fold(a);return `<section class="ans${few?' few':''}"><h2>${esc(caps(a.q))}</h2><p class="is">${esc(a.a)}</p>${a.how?`<p class="small">${esc(a.how)}</p>`:''}${n>1||n===1&&a.head.length>2?`<div class="scroll" tabindex="0" aria-label="The rows behind this answer"><table><thead><tr>${a.head.map((h,i)=>`<th class="${F.as(i)}">${esc(caps(h))}</th>`).join('')}</tr></thead><tbody>${a.rows.map(r=>`<tr>${r.map((_,i)=>`<td class="${F.as(i)}">${esc(told(a,r,i))}${F.under(r,i)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>${few?`<p><button class="btn" data-all>Show All ${num(n)}</button></p>`:''}${a.more?`<p class="small">Only the first ${num(n)} rows are listed. The answer counts all of them.</p>`:''}`:''}</section>`};
+const halves=s=>{const m=/(?:^|\s)(?:[a-z]+|[$\d][\d.,]*)\. (?=[A-Z\d$])/.exec(s),i=m?m.index+m[0].length:s.length;return [s.slice(0,i).trim(),s.slice(i)]};
+const said=a=>{const n=a.rows.length,few=n>10,F=fold(a),[is,too]=halves(a.a);return `<section class="ans${few?' few':''}"><h2>${esc(caps(a.q))}</h2><p class="is">${esc(is)}</p>${too?`<p class="behind">${esc(too)}</p>`:''}${a.how?`<p class="small">${esc(a.how)}</p>`:''}${n>1||n===1&&a.head.length>2?`<div class="scroll" tabindex="0" aria-label="The rows behind this answer"><table><thead><tr>${a.head.map((h,i)=>`<th class="${F.as(i)}">${esc(caps(h))}</th>`).join('')}</tr></thead><tbody>${a.rows.map(r=>`<tr>${r.map((_,i)=>`<td class="${F.as(i)}">${esc(told(a,r,i))}${F.under(r,i)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>${few?`<p><button class="btn" data-all>Show All ${num(n)}</button></p>`:''}${a.more?`<p class="small">Only the first ${num(n)} rows are listed. The answer counts all of them.</p>`:''}`:''}</section>`};
 const newest=()=>$('answers').firstElementChild.scrollIntoView({block:'nearest'});async function ask(q){
   q=q.trim();if(!q||$('asks').disabled)return;$('ask').value=q;$('asks').disabled=true;$('asks').textContent='Looking';if(!matchMedia('(hover:hover)').matches)$('ask').blur();  $('answers').insertAdjacentHTML('afterbegin',`<section class="ans" id="wait"><h2>${esc(caps(q))}</h2><p class="small">${A&&A.on?'Looking through the payments.':'Getting the checker ready first. This takes a few seconds.'}</p></section>`);newest();
   let a,why;try{a=await SERVED.answer(q)}catch(e){why=e.message}
@@ -313,13 +317,15 @@ const newest=()=>$('answers').firstElementChild.scrollIntoView({block:'nearest'}
 }
 $('ta').hidden=false;$('ta').onclick=()=>tab(2);askp();
 
+const none=()=>{const n=+$('gone').textContent.replace(/\D/g,'');$('sheet').innerHTML=`<h1>Nothing To Ask About</h1><p class="q">${n?'Nothing was strong enough to be a question. What was found, and why it was let go, is under Set Aside.':'Every payment was checked, and nothing stood out.'}</p>${$('ta').hidden?'':`<h2 class="also">You Can Still Ask Anything</h2><div class="tries">${tries()}</div>`}`};
+
 $('from').textContent=DATA.name;$('intro').textContent='Out Of '+DATA.source.match(/[\d,]+/)[0]+' Payments Checked';if(EXAMPLE)$('home').innerHTML='<span class="wide">Check Your Files</span><span class="slim">Your Files</span>';$('home').onclick=e=>{e.preventDefault();visit(location.pathname)};
 const closed=()=>{if(!small()||!C.length||!$('app').classList.contains('open'))return;if(history.state&&history.state.list)return history.back();$('app').classList.remove('open');history.replaceState(null,'','#'+BASE);see()};
 if(C.length<12){$('field').hidden=$('sorts').hidden=true}if(new Set(C.map(c=>c.dept)).size<2)$('dept').hidden=true;
 $('tq').onclick=()=>{tab(0);closed()};$('tr').onclick=()=>tab(true);
 $('find').oninput=$('dept').onchange=$('sort').onchange=()=>{list();const v=shown();innerWidth>760&&v.length&&!v.includes(cur)?show(v[0]):cur&&bar()};
 $('rows').onclick=e=>{if(e.target.id==='clear'){$('find').value='';$('dept').value='';list();return}const r=e.target.closest('.row');r&&show(C.find(c=>c.id===r.dataset.id),true)};
-$('sheet').onclick=e=>{if(e.target.id==='back')return closed();const c=e.target.closest('[data-c]');if(c)return hold(+c.dataset.c);const r=e.target.closest('[data-r]');if(r){const t=$('pay').querySelector(`tr[data-r="${r.dataset.r}"]`);pin=-1;document.querySelectorAll('[data-c]').forEach(b=>b.setAttribute('aria-pressed',false));light([+r.dataset.r]);t.scrollIntoView({block:'center',behavior:still()})}else{pin=-1;document.querySelectorAll('[data-c]').forEach(b=>b.setAttribute('aria-pressed',false));light([])}};
+$('sheet').onclick=e=>{const y=e.target.closest('[data-try]');if(y){tab(2);return void ask(y.dataset.try)}if(e.target.id==='back')return closed();const c=e.target.closest('[data-c]');if(c)return hold(+c.dataset.c);const r=e.target.closest('[data-r]');if(r){const t=$('pay').querySelector(`tr[data-r="${r.dataset.r}"]`);pin=-1;document.querySelectorAll('[data-c]').forEach(b=>b.setAttribute('aria-pressed',false));light([+r.dataset.r]);t.scrollIntoView({block:'center',behavior:still()})}else{pin=-1;document.querySelectorAll('[data-c]').forEach(b=>b.setAttribute('aria-pressed',false));light([])}};
 const over=(e,on)=>{const r=e.target.closest&&e.target.closest('[data-r]');if(r)document.querySelectorAll(`.bar[data-r="${r.dataset.r}"]`).forEach(b=>b.classList.toggle('hov',on))};
 document.addEventListener('mouseover',e=>over(e,true),{signal});document.addEventListener('mouseout',e=>over(e,false),{signal});
 $('act').onclick=e=>{const b=e.target.closest('[data-do]');b&&act(b.dataset.do)};
@@ -334,7 +340,7 @@ addEventListener('keydown',e=>{
   else if(k==='u')undo();
 },{signal});
 let rz;addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(()=>{const p=document.querySelector('.plot');if(p){p.outerHTML=plot(cur);if(pin>=0)light(cur.claims[pin].r)}},120)},{signal});
-const want=C.find(c=>c.id===first);list();if(C.length)show(want||shown()[0],want&&small()?'here':false);else{$('app').classList.add('open');$('sheet').innerHTML='<h1>Nothing To Ask About</h1><p class="q">Nothing was strong enough to be a question. What was found, and why it was let go, is under Set Aside.</p>';document.querySelector('.foot').hidden=true}
+const want=C.find(c=>c.id===first);list();if(C.length)show(want||shown()[0],want&&small()?'here':false);else{$('app').classList.add('open');none();document.querySelector('.foot').hidden=true}
 return {id:SERVED.id,end(){ended.abort();clearTimeout(timer);clearTimeout(rz)},at(q){tab(0);const c=C.find(c=>c.id===q),on=$('app').classList.contains('open');if(c){if(c!==cur||small()&&!on)show(c,small()?'here':false)}else if(small()&&on&&C.length){$('app').classList.remove('open');see()}}};
 }
 
