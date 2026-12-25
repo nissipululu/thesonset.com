@@ -684,9 +684,11 @@ export async function judge(x,v){
   return{...r,state:red?'flag':'look',why:red?"Can't be found as printed":r.facts.length?'Not found, and one detail is wrong':'Not in the indexes we search'}}
 /** Which printed lines belong to which source? Lines are matched in order. view: [{page, lines:[[text,x,y,w,h]]}] */
 export function place(view,refs){
-  const k=s=>norm(s).replace(/[^a-z0-9]/g,''),o=new Map;let at=null;
+  const k=s=>norm(s).replace(/[^a-z0-9]/g,''),o=new Map,begun=new Set;let at=null,cur=null;
   for(const v of view){const R=refs.filter(r=>r.page===v.page||r.page===v.page-1).map(r=>[r.n,k(r.raw)]);
-    for(const l of v.lines){const t=k(l[0]);if(t.length<4)continue;for(const[n,raw]of R){const id=v.page+'/'+n;if(raw.includes(t)&&(t.length>14||at===id)){if(!o.has(id)){o.set(id,{page:v.page,n,boxes:[]});at=id}o.get(id).boxes.push(l.slice(1));break}}}}
+    for(const l of v.lines){const t=k(l[0]);if(t.length<4)continue;const mine=([n,raw])=>raw.includes(t)&&(t.length>14||at===v.page+'/'+n);let hit=R.find(r=>r[0]===cur&&mine(r))||R.find(mine);   // a line two sources could hold stays with the one being read
+      if(!hit&&NUM.match(l[0])){const s=k(NUM.sub('',l[0]));if(s.length>3)hit=R.find(([n,raw])=>raw.startsWith(s)&&!begun.has(n))}   // "[1] Smith, J.": the number was cut off the source, so without it this must be the very start of one that has no line yet
+      if(!hit)continue;const n=cur=hit[0],id=v.page+'/'+n;if(!o.has(id)){o.set(id,{page:v.page,n,boxes:[]});at=id;begun.add(n)}o.get(id).boxes.push(l.slice(1))}}
   return[...o.values()]}
 /** One report in, one answer per source out. t is the report's words, each page opened by [[page 3]]; a Word file or a pasted list is one [[page 0]]. */
 export async function check(name,t,say=()=>{},workers=6){

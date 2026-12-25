@@ -1,4 +1,4 @@
-import{read}from'./read.js?v=10';import{place as spot}from'./check.js?v=10';
+import{read}from'./read.js?v=11';import{place as spot}from'./check.js?v=11';
 const $=(q,e=document)=>e.querySelector(q),$$=(q,e=document)=>e.querySelectorAll(q),body=document.body,num=n=>Number(n).toLocaleString('en-CA');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const el=(h)=>{const t=document.createElement('template');t.innerHTML=h.trim();return t.content.firstChild};
@@ -72,7 +72,7 @@ async function next(){
   try{await run(r)}catch(e){if(r.state!=='gone'){r.state='fail';r.error=e.told||'Something went wrong while reading this report. Try it again.';if(!e.told)console.error(e)}}
   busy=false;finish(r);next()}
 // the checker runs in the background. One report at a time, and a stopped report takes its worker with it
-let W=null,turn=0;const worker=()=>W??=new Worker(new URL('./work.js?v=10',import.meta.url),{type:'module'});
+let W=null,turn=0;const worker=()=>W??=new Worker(new URL('./work.js?v=11',import.meta.url),{type:'module'});
 async function run(r){
   const f=r.file=await read(r.name,r.data,(i,n)=>{if(n>40&&i%10===0)blank(r,`Reading page ${i} of ${n}`)});
   if(r.state!=='run'){f.close?.();return}
@@ -247,5 +247,5 @@ addEventListener('keydown',e=>{if(!now||!/^Arrow(Up|Down)$/.test(e.key)||e.targe
   const L=[...now.list.querySelectorAll('.group:not([hidden]):not([data-shut=true]) .item')],i=L.findIndex(l=>+l.dataset.n===now.sel),t=L[i+(e.key==='ArrowDown'?1:-1)];if(t){e.preventDefault();pick(now,+t.dataset.n);$('button',t).focus({preventScroll:true})}});
 addEventListener('beforeunload',e=>{if(busy)e.preventDefault()});
 // An old saved page can ask for this file under its old address and get the new one. Then load once more: a reload always brings the new page.
-const MARK='10',load=performance.getEntriesByType?.('navigation')[0];
+const MARK='11',load=performance.getEntriesByType?.('navigation')[0];
 if(import.meta.url.endsWith('?v='+MARK)||!load||load.type==='reload')start();else location.reload();
