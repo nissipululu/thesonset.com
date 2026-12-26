@@ -108,6 +108,8 @@ tbody tr.on td,tbody tr.on small{color:var(--ink)}
 .ruled>*{max-width:960px;margin-left:auto;margin-right:auto}
 .ruled .lead{margin-top:12px}.ruled .say{margin-top:36px}
 .ruled h2{margin-top:64px;margin-bottom:16px}.ruled h2+.lead{margin-top:-10px;font:var(--body);font-size:16px}.ruled .lead+.why3{margin-top:16px}
+.unsure{padding:3px 12px;border-radius:999px;font:var(--quiet);font-weight:500;background:var(--mark);color:var(--ink)}.intro .unsure{margin:10px 0 2px}
+.why4{display:grid;gap:10px;margin-top:28px;text-align:left}.why4 p{width:fit-content;max-width:68ch;padding:14px 18px;border-radius:16px;background:var(--mark);color:var(--ink);text-wrap:pretty}.ask .why4 p{margin:0 auto}
 .why2,.why3{background:#fff;border:1px solid var(--edge);border-radius:24px;overflow:hidden}
 .why3>div{display:grid;grid-template-columns:240px minmax(0,1fr);gap:24px;padding:18px 26px;font-size:16px}.why3>div+div,.why2 details+details{border-top:1px solid var(--line)}
 .why3 strong{font-weight:500;overflow-wrap:anywhere}.why3 p{color:var(--ink2)}

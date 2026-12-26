@@ -14,7 +14,7 @@ function crew(more=''){
 }
 
 let A=null,stays=true;
-const up=()=>{if(!A||A.over){const a=A=crew();a.ready.then(()=>{stays=a.kept;if(stays)setTimeout(hold,1500)},()=>{})}return A.ready},warm=()=>{up().catch(()=>{})};
+const up=()=>{if(!A||A.over){const a=A=crew();a.told=far;a.ready.then(()=>{stays=a.kept;if(stays)setTimeout(hold,1500)},()=>{})}return A.ready},warm=()=>{up().catch(()=>{})};
 async function hold(){  try{
     if(!navigator.serviceWorker)return;const name='money-investigator-'+MARK.slice(3),c=await caches.open(name);
     if(!await c.match('./')){const r=await fetch('./',{cache:'no-cache'});if(!r.ok||!(await r.clone().text()).includes('app.js'+MARK))return;await Promise.all(['app.js?','desk.js?','desk.js?&long','shared.css?','home.css?','results.css?','inter.woff','example.json?','example.csv?','rules.zip?','engine-314.0.8/pyodide.mjs','engine-314.0.8/pyodide.asm.mjs','engine-314.0.8/pyodide.asm.wasm','engine-314.0.8/python_stdlib.zip','engine-314.0.8/pyodide-lock.json'].map(async f=>{f=f.replace('?',MARK);if(!await c.match(f))await c.add(f)}));await c.put('./',r)}
@@ -24,7 +24,7 @@ async function hold(){  try{
 async function ask(what,x,move){
   await up();
   try{return await A.ask(what,x,move)}
-  catch(e){const dead=A.over||/fatal|memory|abort|unreachable|bounds|allocation|call stack|invalid array/i.test(e.message);if(dead&&!A.over)A.end();throw Error(e.message===LATE?LATE:dead?HEAVY:'Something went wrong with that. Try it again.')}
+  catch(e){if(e.message===HALT)throw e;const dead=A.over||/fatal|memory|abort|unreachable|bounds|allocation|call stack|invalid array/i.test(e.message);if(dead&&!A.over)A.end();throw Error(e.message===LATE?LATE:dead?HEAVY:'Something went wrong with that. Try it again.')}
 }
 async function api(p,b){  const [what,id]=p.split('?')[0].split('/');if(b!==undefined&&what!=='ask')renote();if(what==='job'&&RUN.has(id))return RUN.get(id).job;if(what==='stop')return halt(id);if(what==='remove'&&RUN.has(id))await halt(id);
   if(b instanceof Blob){if(b.size>MOST*1e6)throw Error('That file is over '+MOST+' MB. Try fewer months at a time.');try{b=new Uint8Array(await b.arrayBuffer())}catch{throw Error('That file could not be opened.')}}
@@ -32,6 +32,16 @@ async function api(p,b){  const [what,id]=p.split('?')[0].split('/');if(b!==unde
   stays=v.kept;if(v.wait)await enlist(v.wait);const j=JSON.parse(v.text);if(v.code!==200)throw Error(j.error==='Not found'?GONE:j.error||'That did not work.');return j;
 }
 const GONE='That file is not in this browser any more. Open it again.';
+const HALT='halt';
+function far({page,of}){
+  const d=$('far');if(!d)return;const now=performance.now();if(!d.from){d.from=now;const every=setInterval(()=>$('far')===d?move(d):clearInterval(every),150)}
+  Object.assign(d,{page,of,at:now});move(d);
+}
+function move(d){
+  const now=performance.now(),took=d.at-d.from,last=d.page>=d.of;
+  if(!d.firstChild){if(now-d.from<700)return;d.innerHTML=`<div class="going"><b class="pct" id="pct" aria-hidden="true"></b><div class="track" role="progressbar" aria-labelledby="now" aria-valuemin="0" aria-valuemax="100" id="track"><i id="fill"></i></div><p><b id="now"></b></p></div>${stays&&!RUN.size?'<div class="run"><button class="btn big" id="stop">Stop</button></div>':''}`;if($('stop'))$('stop').onclick=()=>A.end(Error(HALT))}
+  const at=Math.round(last?32+64*(now-d.at)/(now-d.at+3*Math.max(took,300)):d.page/d.of*32);$('pct').textContent=at+'%';$('fill').style.width=at+'%';$('track').setAttribute('aria-valuenow',at);$('now').textContent=last?'Putting The Payments In Order':'Reading Page '+num(d.page)+' Of '+num(d.of);
+}
 async function loaded(){  if(A&&A.on)return;const wait=up();let every;const late=setTimeout(()=>{
     put('<h1>Getting The Checker Ready</h1><p class="lead">It runs inside this page, so it has to load first.</p><div class="going"><b class="pct" id="pct" aria-hidden="true"></b><div class="track" role="progressbar" aria-labelledby="now" aria-valuemin="0" aria-valuemax="100" id="track"><i id="fill"></i></div><p><b id="now">Loading</b></p></div>');
     const show=()=>{if(!$('fill'))return;const n=Math.round(A.load*100);$('fill').style.width=n+'%';$('pct').textContent=n+'%';$('now').textContent=n<100?'Loading':'Starting';$('track').setAttribute('aria-valuenow',n)};show();every=setInterval(show,150)},300);
@@ -75,11 +85,11 @@ let line=[];async function send(files,to){
   files=[...files||[]].filter(f=>f.name[0]!=='.');if(busy){line.push(...files);return}if(!files.length)return;line=files;let seen=0;busy=true;const ids=[],bad=[],why=()=>bad.map(([n,m])=>files.length>1?n+': '+m:m).join('\n');
   try{
     trip++;clearTimeout(timer);home();await loaded();
-    for(const [i,f] of files.entries()){seen++;put(`<h1>Reading ${files.length>1?'File '+(i+1)+' Of '+files.length:esc(caps(f.name))}</h1><p class="lead">${files.length>1?esc(f.name):'Working out what each column is.'}</p>`);try{ids.push((await api('open?name='+encodeURIComponent(f.name),f)).id)}catch(e){bad.push([f.name,e.message])}}
+    for(const [i,f] of files.entries()){seen++;put(`<h1>Reading ${files.length>1?'File '+(i+1)+' Of '+files.length:esc(caps(f.name))}</h1><p class="lead">${files.length>1?esc(f.name):/\.pdf$/i.test(f.name)?'Finding the payments on each page.':'Working out what each column is.'}</p><div id="far"></div>`);try{const r=await api('open?name='+encodeURIComponent(f.name),f);ids.push(...r.ids||[r.id])}catch(e){if(e.message===HALT)throw e;bad.push([f.name,e.message])}}
     if(!ids.length&&!to)return await start(why());
     let id=to||ids[0];if(ids.length+(to?1:0)>1){put('<h1>Putting Your Files Together</h1><p class="lead">Payments that are in two of them are counted once.</p>');id=(await api('join',{ids:to?[to,...ids]:ids})).id}
     history.pushState(null,'','#check/'+id);await check(id);if(bad.length){const n=$('note'),t='Not added. '+why();if(n){n.hidden=false;n.textContent=t;n.scrollIntoView({block:'nearest'})}else fail(Error(t))}
-  }catch(e){await start(e.message);seen=files.length}finally{busy=false;const late=files.slice(seen),[a,i]=location.hash.slice(1).split('/');if(late.length)send(late,a==='check'&&i?(look&&look.in)||i:'')}
+  }catch(e){await start(e.message===HALT?'':e.message);seen=files.length}finally{busy=false;const late=files.slice(seen),[a,i]=location.hash.slice(1).split('/');if(late.length)send(late,a==='check'&&i?(look&&look.in)||i:'')}
 }
 
 const limitBox=f=>`<label class="h" for="limit">Do Purchases Over A Certain Amount Need Approval?</label><input type="text" id="limit" inputmode="decimal" placeholder="Type The Amount, Like 3,000" value="${f.limit?num(f.limit/100):f.over?num(f.over):''}"><p class="small">${f.over&&(!f.limit||f.limit===Math.round(f.over*100))?'This is what your file says.':'Leave it empty if not.'}</p>`,
@@ -91,10 +101,12 @@ function run(id,f){
   if($('rules'))$('rules').onclick=go;
 }
 function group(id,f){
-  const v=f.files,stuck=v.filter(x=>!x.n).length,tag=x=>!x.n?['Needs A Fix',1]:!x.sure?['Check The Dates',1]:x.sales?['Looks Like Sales',1]:x.twice===x.n?['Already In Another File']:x.twice?[many(x.twice,'Repeat')+' Counted Once']:['Ready'];
+  const v=f.files,stuck=v.filter(x=>!x.n).length,off=v.filter(x=>x.paper==='Does Not Add Up'),tag=x=>!x.n?['Needs A Fix',1]:!x.sure?['Check The Dates',1]:x.sales?['Looks Like Sales',1]:x.paper?[x.paper,1]:x.twice===x.n?['Already In Another File']:x.twice?[many(x.twice,'Repeat')+' Counted Once']:['Ready'];
   put(`<h1>Is This Right?</h1>${f.n?`<p class="lead">${day(f.start)} To ${day(f.end)}</p>${facts([[num(f.n),'Payments'+(f.more?' So Far':'')],[num(v.length),v.length===1?'File':'Files'],...went(f)])}`:''}
   ${stuck?`<p class="err" role="alert">${stuck===1?'One file':num(stuck)+' files'} could not be read yet. Open ${stuck===1?'it':'them'} to fix ${stuck===1?'it':'them'}, or remove ${stuck===1?'it':'them'}.</p>`:''}
+  ${off.length?`<p class="err" role="alert">The payments in ${off.length===1?esc(off[0].name):off.length+' of the PDFs'} do not add up to the balances printed there, so some may be missing or read wrong. Open ${off.length===1?'it':'them'} to see what to do.</p>`:''}
   ${f.same.map(([a,b])=>`<p class="err" role="alert">${esc(a)} and ${esc(b)} seem to list the same spending, like your books and your bank. Every payment would look paid twice. Remove one of them.</p>`).join('')}
+  ${(f.tells||[]).length?`<p class="err heed">${f.tells.map(t=>esc(t[1])).join('\n')}</p>`:''}
   <section class="files mine"><div class="box">${v.map(x=>`<div class="file"><button data-part="${x.id}" aria-label="See how ${esc(x.name)} was read"><strong>${esc(x.name)}</strong></button><span>${x.n?`${many(x.n,'Payment')}, ${mon(x.start)===mon(x.end)?mon(x.end):(x.start.slice(0,4)===x.end.slice(0,4)?mon(x.start).slice(0,3):mon(x.start))+' To '+mon(x.end)}`:'Not Read Yet'}</span><span class="tag${tag(x)[1]?' look':''}">${tag(x)[0]}</span>${v.length>1?`<button class="rm" data-rm="${x.id}" data-in="${id}" data-name="${esc(x.name)}">Remove</button>`:''}</div>`).join('')}<p><button class="link" id="add">Add More Files</button></p></div></section><p class="err" id="note" role="alert" hidden></p>
   ${f.n&&!stuck?f.more?`<p class="err" role="alert">This page checks up to 30,000 payments at a time, and there are more in here. Try fewer months.</p>`:`<div class="asks"><div>${limitBox(f)}</div></div>${runBox(f)}`:''}`);
   $('add').onclick=()=>{to=id;$('pick').click()};run(id,f);
@@ -109,6 +121,7 @@ async function check(id,s){
   put(`<h1>Is This Right?</h1>${f.in||ok?`<p class="lead">${f.in?esc(f.name)+(ok?', ':''):''}${ok?day(f.start)+' To '+day(f.end):''}</p>`:''}${ok?`${facts([[num(f.n),(f.n===1?'Payment':'Payments')+(f.more?' So Far':'')],[num(f.who),f.who===1?'Supplier':'Suppliers'],...went(f)])}
   <div class="grid few"><table><thead><tr><th>Date</th><th>Paid To</th><th>Amount</th></tr></thead><tbody>${f.sample.slice(0,4).map(x=>`<tr><td>${day(x.day)}</td><td><span>${esc(x.who||'No Name')}</span></td><td>${usd(Math.abs(x.cents))}${x.cents<0?(f.back>.2*f.out?' In':' Back'):''}</td></tr>`).join('')}</tbody></table></div>`:`<p class="err" role="alert">${has('date')?(has('amount')||has('out')||has('in')?'No row has both a date and an amount with these columns.':'Choose the column with the amount.'):'Choose the column with the date.'}</p>`}
   ${ok&&f.sales?'<p class="err" role="alert">This looks like a list of sales. Only money that was paid out can be checked, so open a list of what was paid, like a bank or card file.</p>':''}
+  ${ok?['bad','look','note','good'].map(k=>(v=>v.length?`<p class="${{bad:'err',look:'err heed'}[k]||'small under'}"${k==='bad'?' role="alert"':''}>${v.map(esc).join('\n')}</p>`:'')((f.tells||[]).filter(t=>t[0]===k).map(t=>t[1]))).join(''):''}
   ${ok&&f.never?`<p class="small under">${/^[A-Z]{3}(, [A-Z]{3})*$/.test(f.said)?`${many(f.never,'row')} in ${esc(f.said.replace(/, ([A-Z]{3})$/,' and $1'))} not counted, because the rest of the file is in another currency.`:`${many(f.never,'payment')} not counted, because the file says “${esc(f.said)}”.`}</p>`:''}
   ${ok&&f.bad?`<p class="small under">${many(f.bad,'row')} left out, with no date or no amount. ${f.left[0]?'The first is row '+num(f.left[0][0])+': '+esc(f.left[0][1])+'.':''}</p>`:''}
   <details class="fix" id="fix"${!ok||fix===id?' open':''}><summary>Not Right? Fix It Here</summary>
@@ -249,9 +262,9 @@ function show(c,go){
   <section class="side">${c.claims.length?`<h2>It Would Be Fine If</h2><p>${esc(c.fine)}</p>`:''}<h2>What Would Settle It</h2><p>${esc(c.settle)}</p></section></div>
   ${c.out.length?`<details class="else"><summary>What Else Was Checked</summary><ul>${c.out.map(o=>`<li>${esc(o)}</li>`).join('')}</ul></details>`:''}`;
   $('work').scrollTop=0;
-  const one=c.rows.length>2&&c.rows.every(r=>r[4]===c.rows[0][4]),spot=one&&c.rows.every(r=>r[3]===c.rows[0][3]),cols=DESK?0:1,mix=!!DESK&&!one,src=[...new Set(c.rows.map(r=>r[6]).filter(Boolean))],from=r=>src.length>1&&r[6]?`<small>${esc(r[6])}, row ${num(r[5])}</small>`:'';
+  const one=c.rows.length>2&&c.rows.every(r=>r[4]===c.rows[0][4]),spot=one&&c.rows.every(r=>r[3]===c.rows[0][3]),cols=DESK?0:1,mix=!!DESK&&!one,src=[...new Set(c.rows.map(r=>r[6]).filter(Boolean))],spotted=r=>r[7]?'page '+num(r[7]):'row '+num(r[5]),from=(r,also)=>src.length>1&&r[6]?`<small>${esc(r[6])}, ${spotted(r)}</small>`:r[7]&&!also&&DATA.pages>1?`<small>Page ${num(r[7])}</small>`:'';
   const cut=c.rows.length>8?6:99;$('pay').className='pay'+(cut<99?' few':'');
-  $('pay').innerHTML=`<header><h2>${c.rows.length===1?'The Payment':'The '+c.rows.length+' Payments'}</h2>${src.length===1?`<p class="from">${c.rows.length===1?'In':c.rows.length===2?'Both In':'All In'} ${esc(src[0])}</p>`:''}</header>${one?`<p class="same"><span>Every payment has the same ${DATA.hasnote?'note':'line on the statement'}${spot&&c.rows[0][3]?' and the same kind of shop, '+esc(c.rows[0][3]):''}</span>${esc(c.rows[0][4])||'No Note'}</p>`:''}<div><table class="any${mix?' tight':DESK?'':' nodesk'}"><thead><tr><th>Date</th>${DESK?`<th class="whom">${esc(caps(DESK))}</th>`:''}${spot?'':`<th>${one?'Kind Of Shop':DATA.hasnote?'Note':'On The Statement'}${mix?`<span class="signer">, ${esc(caps(DESK))}</span>`:''}</th>`}<th>Amount</th></tr></thead><tbody>${c.rows.map((r,i)=>`<tr${i>=cut?' class="more"':''} data-r="${i}"${r[5]?` title="Row ${num(r[5])} in ${r[6]?esc(r[6]):EXAMPLE?'the example':'your file'}"`:''}><td>${day(r[0])}${from(r)}</td>${DESK?`<td class="whom">${esc(r[2])||'Not Given'}</td>`:''}${spot?'':one?`<td>${esc(r[3])}</td>`:`<td>${esc(r[4])||'No Note'}<small>${esc(r[3])}</small>${mix?`<small class="signer">${esc(r[2])||'Not Given'}</small>`:''}</td>`}<td>${usd(r[1])}</td></tr>`).join('')}</tbody><tbody class="sum1"><tr>${mix?'<td>Total</td><td class="whom"></td><td></td>':`<td colspan="${(spot?2:3)-cols}">Total</td>`}<td>${usd(c.total)}</td></tr></tbody>${c.also.length?`<tbody class="also"><tr><th colspan="${(spot?3:4)-cols}" scope="rowgroup">${c.also.every(r=>r[1]<0)?'Money That Came Back':c.beside?'Also Read, To Compare':'Also Read, From The Same Supplier'}</th></tr>${c.also.map(r=>`<tr><td>${day(r[0])}${from(r)}</td>${DESK?`<td class="whom">${esc(r[2])||'Not Given'}</td>`:''}${spot?'':`<td>${r[1]<0?'Refund Of The Same Amount':one?esc(r[3]):esc(r[4])||'No Note'}${mix?`<small class="signer">${esc(r[2])||'Not Given'}</small>`:''}</td>`}<td>${usd(Math.abs(r[1]))}${r[1]<0?' Back':''}</td></tr>`).join('')}</tbody>`:''}</table></div>${cut<99?`<p class="all"><button id="all">Show All ${c.rows.length} Payments</button></p>`:''}`;$('all')&&($('all').onclick=full);
+  $('pay').innerHTML=`<header><h2>${c.rows.length===1?'The Payment':'The '+c.rows.length+' Payments'}</h2>${src.length===1?`<p class="from">${c.rows.length===1?'In':c.rows.length===2?'Both In':'All In'} ${esc(src[0])}</p>`:''}</header>${one?`<p class="same"><span>Every payment has the same ${DATA.hasnote?'note':'line on the statement'}${spot&&c.rows[0][3]?' and the same kind of shop, '+esc(c.rows[0][3]):''}</span>${esc(c.rows[0][4])||'No Note'}</p>`:''}<div><table class="any${mix?' tight':DESK?'':' nodesk'}"><thead><tr><th>Date</th>${DESK?`<th class="whom">${esc(caps(DESK))}</th>`:''}${spot?'':`<th>${one?'Kind Of Shop':DATA.hasnote?'Note':'On The Statement'}${mix?`<span class="signer">, ${esc(caps(DESK))}</span>`:''}</th>`}<th>Amount</th></tr></thead><tbody>${c.rows.map((r,i)=>`<tr${i>=cut?' class="more"':''} data-r="${i}"${r[5]?` title="${caps(spotted(r))} in ${r[6]?esc(r[6]):EXAMPLE?'the example':'your file'}"`:''}><td>${day(r[0])}${from(r)}</td>${DESK?`<td class="whom">${esc(r[2])||'Not Given'}</td>`:''}${spot?'':one?`<td>${esc(r[3])}</td>`:`<td>${esc(r[4])||'No Note'}<small>${esc(r[3])}</small>${mix?`<small class="signer">${esc(r[2])||'Not Given'}</small>`:''}</td>`}<td>${usd(r[1])}</td></tr>`).join('')}</tbody><tbody class="sum1"><tr>${mix?'<td>Total</td><td class="whom"></td><td></td>':`<td colspan="${(spot?2:3)-cols}">Total</td>`}<td>${usd(c.total)}</td></tr></tbody>${c.also.length?`<tbody class="also"><tr><th colspan="${(spot?3:4)-cols}" scope="rowgroup">${c.also.every(r=>r[1]<0)?'Money That Came Back':c.beside?'Also Read, To Compare':'Also Read, From The Same Supplier'}</th></tr>${c.also.map(r=>`<tr><td>${day(r[0])}${from(r,1)}</td>${DESK?`<td class="whom">${esc(r[2])||'Not Given'}</td>`:''}${spot?'':`<td>${r[1]<0?'Refund Of The Same Amount':one?esc(r[3]):esc(r[4])||'No Note'}${mix?`<small class="signer">${esc(r[2])||'Not Given'}</small>`:''}</td>`}<td>${usd(Math.abs(r[1]))}${r[1]<0?' Back':''}</td></tr>`).join('')}</tbody>`:''}</table></div>${cut<99?`<p class="all"><button id="all">Show All ${c.rows.length} Payments</button></p>`:''}`;$('all')&&($('all').onclick=full);
   bar();list();see();if((go||other&&$('app').classList.contains('open'))&&innerWidth<=760)scrollTo(0,0);
   const to='#'+BASE+(small()&&!$('app').classList.contains('open')?'':'/'+c.id);try{go===true&&small()&&!was?history.pushState({list:true},'',to):history.replaceState(history.state,'',to)}catch{}
 }
@@ -281,9 +294,11 @@ function act(d){d==='ask'?compose():d==='undo'?(last={id:cur.id,was:undefined},u
 
 const why=(n,t,d,ex)=>`<details${ex?'':' class="flat"'}><summary${ex?'':' tabindex="-1"'}><b>${num(n)}</b><div><strong>${esc(caps(t))}</strong><p>${esc(d)}</p></div><i>${ex?'Examples':''}</i></summary>${ex?`<dl>${ex.map(e=>`<div><span>${esc(e[0])}, ${e[2]} ${e[2]>1?'Payments':'Payment'}</span><span>${esc(e[1])}</span><span>${e[4]}</span><span>${usd(e[3])}</span></div>`).join('')}</dl>`:''}</details>`;
 const whys=v=>`<div class="why2" style="--n:${Math.max(...v.map(r=>num(r[0]).length))}">${v.map(r=>why(...r)).join('')}</div>`;
+const unsure=()=>DATA.doubt?`<div class="why4">${DATA.doubt.slice(1).map(x=>`<p>${esc(x)}</p>`).join('')}</div>`:'';  // a statement whose payments do not add up, or with a page missing
 const read=v=>`<div class="why3">${v.map(([n,w,k])=>`<div><strong>${esc(n)}</strong><p>${esc(w)}</p></div>`).join('')}</div>`;
 {const cleared=DATA.ruled.reduce((a,r)=>a+r.n,0),pl=(n,w)=>num(n)+' '+w+(n===1?'':'s');
-  $('ruled').innerHTML=`<h1>Every Payment Was Checked</h1><p class="lead">${cleared?'What only looked strange is here, with the reason it was set aside.':C.length?'Nothing had to be set aside.':'Nothing stood out.'}</p>${facts([[DATA.source.match(/[\d,]+/)[0],'Payments Checked'],[num(C.length),'Worth A Question'],[num(cleared),'Set Aside']])}
+  $('ruled').innerHTML=`<h1>${DATA.doubt?'Every Payment Read Was Checked':'Every Payment Was Checked'}</h1><p class="lead">${cleared?'What only looked strange is here, with the reason it was set aside.':C.length?'Nothing had to be set aside.':'Nothing stood out.'}</p>${facts([[DATA.source.match(/[\d,]+/)[0],'Payments Checked'],[num(C.length),'Worth A Question'],[num(cleared),'Set Aside']])}
+  ${unsure()}
   ${cleared?`<h2>${pl(cleared,'Strange Pattern')} The Rules Could Explain</h2>${whys(DATA.ruled.map(r=>[r.n,r.t,r.d]))}`:''}
   ${DATA.skipped.length?`<h2>What Could Not Be Checked</h2>${read(DATA.skipped.map(x=>[caps(x.t),x.d+'.']))}`:''}
   ${DATA.left?`<h2>${pl(DATA.left,'Row')} Left Out Of The File</h2><p class="lead">No date or no amount.</p>${read(DATA.examples.map(x=>['Row '+num(x[0]),x[1]]))}`:''}
@@ -297,7 +312,7 @@ const tries=()=>(SERVED.ideas&&SERVED.ideas[0]?SERVED.ideas:(!/ to [A-Z]/.test(D
 function askp(){
   $('askp').innerHTML=`<div class="ask"><h1>Ask Anything About These Payments</h1><form id="askf"><input id="ask" type="text" maxlength="400" placeholder="Type A Question" aria-label="Your question" autocomplete="off"><button class="btn go" id="asks">Ask</button></form>
   <div class="tries">${tries()}</div>
-  <p class="small">Answered inside this page, and nothing leaves it.</p><div id="answers" aria-live="polite">${ASKS.map(said).reverse().join('')}</div></div>`;
+  <p class="small">Answered inside this page, and nothing leaves it.</p>${unsure()}<div id="answers" aria-live="polite">${ASKS.map(said).reverse().join('')}</div></div>`;
   $('askf').onsubmit=e=>{e.preventDefault();ask($('ask').value)};
   $('askp').onclick=e=>{const t=e.target.closest('button');if(!t)return;if(t.dataset.try)ask(t.dataset.try);if(t.dataset.all!==undefined){t.closest('.ans').classList.remove('few');t.parentNode.remove()}};
 }
@@ -317,11 +332,12 @@ const newest=()=>$('answers').firstElementChild.scrollIntoView({block:'nearest'}
 }
 $('ta').hidden=false;$('ta').onclick=()=>tab(2);askp();
 
-const none=()=>{const n=+$('gone').textContent.replace(/\D/g,'');$('sheet').innerHTML=`<h1>Nothing To Ask About</h1><p class="q">${n?'Nothing was strong enough to be a question. What was found, and why it was let go, is under Set Aside.':'Every payment was checked, and nothing stood out.'}</p>${$('ta').hidden?'':`<h2 class="also">You Can Still Ask Anything</h2><div class="tries">${tries()}</div>`}`};
+const none=()=>{const n=+$('gone').textContent.replace(/\D/g,'');$('sheet').innerHTML=`<h1>Nothing To Ask About</h1><p class="q">${n?'Nothing was strong enough to be a question. What was found, and why it was let go, is under Set Aside.':DATA.doubt?'Every payment that was read was checked, and nothing stood out.':'Every payment was checked, and nothing stood out.'}</p>${unsure()}${$('ta').hidden?'':`<h2 class="also">You Can Still Ask Anything</h2><div class="tries">${tries()}</div>`}`};
 
 $('from').textContent=DATA.name;$('intro').textContent='Out Of '+DATA.source.match(/[\d,]+/)[0]+' Payments Checked';if(EXAMPLE)$('home').innerHTML='<span class="wide">Check Your Files</span><span class="slim">Your Files</span>';$('home').onclick=e=>{e.preventDefault();visit(location.pathname)};
 const closed=()=>{if(!small()||!C.length||!$('app').classList.contains('open'))return;if(history.state&&history.state.list)return history.back();$('app').classList.remove('open');history.replaceState(null,'','#'+BASE);see()};
 if(C.length<12){$('field').hidden=$('sorts').hidden=true}if(new Set(C.map(c=>c.dept)).size<2)$('dept').hidden=true;
+if(DATA.doubt){$('intro').insertAdjacentHTML('afterend',`<button class="unsure" id="unsure">${esc(DATA.doubt[0])}</button>`);$('unsure').onclick=()=>$('tr').click()}
 $('tq').onclick=()=>{tab(0);closed()};$('tr').onclick=()=>tab(true);
 $('find').oninput=$('dept').onchange=$('sort').onchange=()=>{list();const v=shown();innerWidth>760&&v.length&&!v.includes(cur)?show(v[0]):cur&&bar()};
 $('rows').onclick=e=>{if(e.target.id==='clear'){$('find').value='';$('dept').value='';list();return}const r=e.target.closest('.row');r&&show(C.find(c=>c.id===r.dataset.id),true)};

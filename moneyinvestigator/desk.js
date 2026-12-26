@@ -1,5 +1,5 @@
 import { loadPyodide } from "./engine-314.0.8/pyodide.mjs";
-const me = new URL(import.meta.url), LONG = me.searchParams.has("long"), AT = "/desk/files/", SIZE = 14719138;
+const me = new URL(import.meta.url), LONG = me.searchParams.has("long"), AT = "/desk/files/", SIZE = 14883272;
 let py, FS, handle;
 const dirs = () => FS.readdir(AT).filter(x => x[0] !== "." && x !== "example"), of = i => FS.analyzePath(AT + i).exists ? FS.readdir(AT + i).filter(x => x[0] !== ".").map(x => i + "/" + x) : [], every = () => dirs().flatMap(of);
 const put = (p, b) => { FS.mkdirTree(AT + p.split("/")[0]); FS.writeFile(AT + p, b) }, sign = p => { const s = FS.stat(AT + p); return [s.ino, s.size, +s.mtime].join() }, wipe = i => { of(i).forEach(p => FS.unlink(AT + p)); FS.rmdir(AT + i) };
@@ -35,7 +35,7 @@ async function start() {
   const [engine, rules] = await Promise.all([loadPyodide({ indexURL: new URL("engine-314.0.8/", me).href, stdout: () => {}, env: { HOME: "/home/pyodide", PYTHONHASHSEED: "0" } }), fetch(new URL("rules.zip" + me.search.replace(/&long/, ""), me)).then(r => { if (!r.ok) throw Error("rules " + r.status); return r.arrayBuffer() })]);
   postMessage({ load: 1 }); await Promise.all(saved); py = engine; FS = py.FS; FS.mkdirTree("/desk"); py.unpackArchive(new Uint8Array(rules), "zip", { extractDir: "/desk" });
   for (const k of ["fetch", "XMLHttpRequest", "WebSocket", "WebTransport", "EventSource", "importScripts"]) try { Object.defineProperty(self, k, { value: undefined }) } catch {}
-  py.runPython(`import sys\nsys.dont_write_bytecode = True\nsys.path.insert(0, "/desk")\nimport desk${LONG ? "\ndesk.ready()" : ""}`); handle = py.runPython("desk.handle"); if (!LONG) await shelf();
+  py.runPython(`import sys\nsys.dont_write_bytecode = True\nsys.path.insert(0, "/desk")\nimport desk${LONG ? "\ndesk.ready()" : ""}`); handle = py.runPython("desk.handle"); if (!LONG) { py.runPython("desk.tell")(t => postMessage({ told: JSON.parse(t) })); await shelf() }
 }
 const DO = {
   async call({ m, p, b }) {
