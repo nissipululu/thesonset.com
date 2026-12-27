@@ -14,7 +14,7 @@ function crew(more=''){
 }
 
 let A=null,stays=true;
-const up=()=>{if(!A||A.over){const a=A=crew();a.told=far;a.ready.then(()=>{stays=a.kept;if(stays)setTimeout(hold,1500)},()=>{})}return A.ready},warm=()=>{up().catch(()=>{})};
+const up=()=>{if(!A||A.over){const a=A=crew();a.told=far;a.ready=a.ready.then(()=>{stays=a.kept;if(stays)setTimeout(hold,1500);for(const i of marked())a.ask('call',{m:'POST',p:'/api/remove/'+i,b:'{}'}).then(()=>{mark(i,false);renote(0)},()=>{})});a.ready.catch(()=>{})}return A.ready},warm=()=>{up().catch(()=>{})};
 async function hold(){  try{
     if(!navigator.serviceWorker)return;const name='money-investigator-'+MARK.slice(3),c=await caches.open(name);
     if(!await c.match('./')){const r=await fetch('./',{cache:'no-cache'});if(!r.ok||!(await r.clone().text()).includes('app.js'+MARK))return;await Promise.all(['app.js?','desk.js?','desk.js?&long','shared.css?','home.css?','results.css?','inter.woff','example.json?','example.csv?','rules.zip?','engine-314.0.8/pyodide.mjs','engine-314.0.8/pyodide.asm.mjs','engine-314.0.8/pyodide.asm.wasm','engine-314.0.8/python_stdlib.zip','engine-314.0.8/pyodide-lock.json'].map(async f=>{f=f.replace('?',MARK);if(!await c.match(f))await c.add(f)}));await c.put('./',r)}
@@ -26,13 +26,29 @@ async function ask(what,x,move){
   try{return await A.ask(what,x,move)}
   catch(e){if(e.message===HALT)throw e;const dead=A.over||/fatal|memory|abort|unreachable|bounds|allocation|call stack|invalid array/i.test(e.message);if(dead&&!A.over)A.end();throw Error(e.message===LATE?LATE:dead?HEAVY:'Something went wrong with that. Try it again.')}
 }
-async function api(p,b){  const [what,id]=p.split('?')[0].split('/');if(b!==undefined&&what!=='ask')renote();if(what==='job'&&RUN.has(id))return RUN.get(id).job;if(what==='stop')return halt(id);if(what==='remove'&&RUN.has(id))await halt(id);
+async function api(p,b){  const [what,id]=p.split('?')[0].split('/');if(what==='remove')return drop(id,b.from);if(gone.has(id))throw Error(GONE);if(b!==undefined&&what!=='ask')renote();if(what==='job'&&RUN.has(id))return RUN.get(id).job;if(what==='stop')return halt(id);
+  const v=await call(p,b);return what==='files'?v.filter(f=>!gone.has(f.id)):v;
+}
+async function call(p,b){
   if(b instanceof Blob){if(b.size>MOST*1e6)throw Error('That file is over '+MOST+' MB. Try fewer months at a time.');try{b=new Uint8Array(await b.arrayBuffer())}catch{throw Error('That file could not be opened.')}}
   const raw=b instanceof Uint8Array,v=await ask('call',{m:b===undefined?'GET':'POST',p:'/api/'+p,b:raw||b===undefined?b:JSON.stringify(b)},raw?[b.buffer]:[]);
   stays=v.kept;if(v.wait)await enlist(v.wait);const j=JSON.parse(v.text);if(v.code!==200)throw Error(j.error==='Not found'?GONE:j.error||'That did not work.');return j;
 }
 const GONE='That file is not in this browser any more. Open it again.';
-const HALT='halt';
+
+const MARKED='money-investigator-deleted',marked=()=>{try{return(JSON.parse(localStorage.getItem(MARKED))||[]).filter(i=>/^[0-9a-f]{12}$/.test(i))}catch{return[]}},gone=new Set(marked());
+const mark=(id,on)=>{try{const v=marked().filter(i=>i!==id);if(on)v.push(id);v.length?localStorage.setItem(MARKED,JSON.stringify(v)):localStorage.removeItem(MARKED)}catch{}};
+const erase=ids=>new Promise((y,no)=>{  const some=[];let r,none=false;try{r=indexedDB.open('money-investigator')}catch(e){return no(e)}r.onupgradeneeded=()=>{none=true;r.transaction.abort()};r.onerror=e=>{e.preventDefault();none?y(some):no(r.error)};
+  r.onsuccess=()=>{const d=r.result;let t;try{t=d.transaction('files','readwrite')}catch(e){d.close();return no(e)}const left=e=>{if(e.persisted)try{t.abort()}catch{}},end=()=>{removeEventListener('pagehide',left);d.close()};addEventListener('pagehide',left);t.oncomplete=()=>{end();y(some)};t.onabort=()=>{end();no(t.error)};    const s=t.objectStore('files');for(const i of ids){const q=s.get(i+'/file.json');q.onsuccess=()=>{let f={};try{f=JSON.parse(new TextDecoder().decode(q.result))}catch{}if(f.in)some.push(i);else for(const k of [i,...f.parts||[]])s.delete(IDBKeyRange.bound(k+'/',k+'0'))}}
+    const n=s.get('#');n.onsuccess=()=>{s.put((n.result||0)+1,'#');t.commit?.()}}});
+const breath=()=>new Promise(r=>setTimeout(r,250)),wipe=async ids=>{for(let n=1;;n++)try{return await erase(ids)}catch{if(n>3)throw Error('That file could not be deleted. Try it again.');await breath()}};async function drop(id,from){
+  const was=noted();mark(id,true);if(RUN.has(id))halt(id).catch(()=>{});const tell=()=>call('remove/'+id,{}).catch(e=>{if(e.message!==GONE)throw e});
+  try{
+    if(from){const [first,...more]=(look&&look.files||[]).filter(f=>!marked().includes(f.id));note(noted().map(f=>f.id===from?{...f,rows:null,state:'check',old:false,name:first?first.name+(more.length?` and ${more.length} more`:''):f.name}:f));await tell();await api('files').then(note,()=>{})}
+    else{gone.add(id);note(noted());const some=stays||await shelf()?await wipe([id]):[];if(some.length||!stays)await tell()}    mark(id,false);
+  }catch(e){await breath();mark(id,false);gone.delete(id);note(was);renote(0);throw e}
+}
+const swept=gone.size?wipe([...gone]).then(v=>{gone.forEach(i=>v.includes(i)||mark(i,false));if(v.length)warm()},()=>{}):null;const HALT='halt';
 function far({page,of}){
   const d=$('far');if(!d)return;const now=performance.now();if(!d.from){d.from=now;const every=setInterval(()=>$('far')===d?move(d):clearInterval(every),150)}
   Object.assign(d,{page,of,at:now});move(d);
@@ -159,19 +175,20 @@ $('in').onclick=async e=>{
   const t=e.target.closest('button');if(!t)return;if(t.id==='choose'){to='';return $('pick').click()}if(t.dataset.part){history.pushState(null,'','#check/'+t.dataset.part);return check(t.dataset.part)}
   if(t.dataset.go){const s=t.dataset.state;return visit((s==='done'?'#file/':s==='working'?'#work/':'#check/')+t.dataset.go)}
   if(t.dataset.redo){try{await api('start/'+t.dataset.redo,{});history.pushState(null,'','#work/'+t.dataset.redo);watch(t.dataset.redo)}catch(e){fail(e)}}
-  if(t.dataset.rm){if(t.dataset.sure){try{await api('remove/'+t.dataset.rm,{});t.dataset.in?await check(t.dataset.in):await start()}catch(e){fail(e)}}else{t.dataset.sure=1;const was=t.getAttribute('aria-label');t.textContent=t.dataset.in?'Remove?':'Delete?';t.setAttribute('aria-label','Delete '+t.dataset.name+' and its answers from this browser');setTimeout(()=>{if(t.isConnected){delete t.dataset.sure;t.textContent='Remove';was?t.setAttribute('aria-label',was):t.removeAttribute('aria-label')}},4000)}}
+  if(t.dataset.rm){const from=t.dataset.in,calm=()=>{if(t.isConnected){delete t.dataset.sure;t.disabled=false;t.textContent='Remove';t.removeAttribute('aria-label')}};
+    if(t.dataset.sure){clearTimeout(t.calm);t.disabled=true;t.textContent=from?'Removing':'Deleting';t.setAttribute('aria-label',t.textContent+' '+t.dataset.name);try{await api('remove/'+t.dataset.rm,{from});from?await check(from):await start()}catch(e){calm();fail(e)}}
+    else{t.dataset.sure=1;t.textContent=from?'Remove?':'Delete?';t.setAttribute('aria-label','Delete '+t.dataset.name+' and its answers from this browser');t.calm=setTimeout(calm,4000)}}
 };
 let deep=0;const some=e=>[...e.dataTransfer&&e.dataTransfer.types||[]].includes('Files');addEventListener('dragenter',e=>{if(!some(e))return;e.preventDefault();warm();deep++;document.body.classList.add('over')});addEventListener('dragleave',()=>{if(--deep<=0){deep=0;document.body.classList.remove('over')}});addEventListener('dragover',e=>{if(some(e))e.preventDefault()});
 addEventListener('drop',e=>{if(!some(e))return;e.preventDefault();deep=0;document.body.classList.remove('over');const plain=[...e.dataTransfer.files],it=[...e.dataTransfer.items].map(x=>x.webkitGetAsEntry&&x.webkitGetAsEntry()).filter(Boolean),[a,i]=location.hash.slice(1).split('/');
   const walk=async x=>x.isFile?[await new Promise((y,n)=>x.file(y,n))]:(await new Promise((y,n)=>{const r=x.createReader(),v=[],go=()=>r.readEntries(b=>b.length?(v.push(...b),go()):y(v),n);go()}).then(v=>Promise.all(v.map(walk)))).flat();
   const at=a==='check'&&i?(look&&look.in)||i:'';Promise.all(it.map(walk)).then(v=>send(v.length?v.flat():plain,at)).catch(()=>start('Those files could not be opened. Try Choose Files.'))});
 
-const OPENING=$('in').innerHTML,NOTE='money-investigator-files',real=v=>v.map(f=>RUN.has(f.id)?{...f,state:'working'}:f.state==='working'?{...f,state:f.questions?'done':'check'}:f),noted=()=>{try{return real(JSON.parse(localStorage.getItem(NOTE))||[])}catch{return[]}},note=v=>{try{v.length&&stays?localStorage.setItem(NOTE,JSON.stringify(v)):localStorage.removeItem(NOTE)}catch{}};
-let later;const renote=(wait=300)=>{clearTimeout(later);later=setTimeout(()=>api('files').then(note,()=>{}),wait)};
-const shelf=()=>new Promise(y=>{try{const r=indexedDB.open('money-investigator');r.onupgradeneeded=()=>r.transaction.abort();r.onerror=e=>{e.preventDefault();y(false)};r.onsuccess=()=>{const d=r.result;try{const c=d.transaction('files').objectStore('files').count();c.onsuccess=()=>{d.close();y(c.result>1)};c.onerror=()=>{d.close();y(false)}}catch{d.close();y(false)}}}catch{y(false)}});
+const OPENING=$('in').innerHTML,NOTE='money-investigator-files',real=v=>v.map(f=>RUN.has(f.id)?{...f,state:'working'}:f.state==='working'?{...f,state:f.questions?'done':'check'}:f),noted=()=>{try{return real(JSON.parse(localStorage.getItem(NOTE))||[]).filter(f=>!gone.has(f.id))}catch{return[]}},note=v=>{try{v.length&&stays?localStorage.setItem(NOTE,JSON.stringify(v)):localStorage.removeItem(NOTE)}catch{}};
+let later;const renote=(wait=300)=>{clearTimeout(later);later=setTimeout(()=>api('files').then(v=>marked().some(i=>!gone.has(i))||note(v),()=>{}),wait)};const shelf=()=>new Promise(y=>{try{const r=indexedDB.open('money-investigator');r.onupgradeneeded=()=>r.transaction.abort();r.onerror=e=>{e.preventDefault();y(false)};r.onsuccess=()=>{const d=r.result;try{const t=d.transaction('files'),c=t.objectStore('files').count();t.commit?.();c.onsuccess=()=>{d.close();y(c.result>1)};c.onerror=()=>{d.close();y(false)}}catch{d.close();y(false)}}}catch{y(false)}});
 async function start(err){
   home();rest();$('all').hidden=true;document.title=TITLE;if(!$('mine'))put(OPENING);$('err').hidden=!err;$('err').textContent=err||'';if(err)$('err').scrollIntoView({block:'nearest'});
-  const was=noted();$('mine').innerHTML=yours(was);if(!was.length&&!(A&&A.on)&&!await shelf())return;
+  const was=noted();$('mine').innerHTML=yours(was);if(!was.length&&!(A&&A.on)&&(await swept,!await shelf()))return;
   try{const v=await api('files');note(v);if($('mine')&&JSON.stringify(v)!==JSON.stringify(was))$('mine').innerHTML=yours(v)}catch(e){if($('mine')&&!err)fail(e)}
 }
 

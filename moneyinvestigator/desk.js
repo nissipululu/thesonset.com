@@ -1,30 +1,34 @@
 import { loadPyodide } from "./engine-314.0.8/pyodide.mjs";
-const me = new URL(import.meta.url), LONG = me.searchParams.has("long"), AT = "/desk/files/", SIZE = 14883272;
+const me = new URL(import.meta.url), LONG = me.searchParams.has("long"), AT = "/desk/files/", SIZE = 14883630;
 let py, FS, handle;
 const dirs = () => FS.readdir(AT).filter(x => x[0] !== "." && x !== "example"), of = i => FS.analyzePath(AT + i).exists ? FS.readdir(AT + i).filter(x => x[0] !== ".").map(x => i + "/" + x) : [], every = () => dirs().flatMap(of);
 const put = (p, b) => { FS.mkdirTree(AT + p.split("/")[0]); FS.writeFile(AT + p, b) }, sign = p => { const s = FS.stat(AT + p); return [s.ino, s.size, +s.mtime].join() }, wipe = i => { of(i).forEach(p => FS.unlink(AT + p)); FS.rmdir(AT + i) };
 const about = i => { try { return JSON.parse(FS.readFile(AT + i + "/file.json", { encoding: "utf8" })) } catch { return {} } };
 const near = i => { const f = about(i), up = f.in ? about(f.in) : {}; return [i, f.in, ...f.parts || [], ...up.parts || []].filter(Boolean) };
-const kept = { db: null, turn: 0, have: new Map(), away: new Set() }, want = r => new Promise((y, n) => { r.onsuccess = () => y(r.result); r.onerror = () => n(r.error) }), store = (how = "readonly") => kept.db.transaction("files", how).objectStore("files");
+const kept = { db: null, turn: 0, have: new Map(), away: new Set() }, want = r => { const p = new Promise((y, n) => { r.onsuccess = () => y(r.result); r.onerror = () => n(r.error) }); p.catch(() => {}); return p }, store = (how = "readonly") => kept.db.transaction("files", how).objectStore("files");
 async function shelf() {
   try { const r = indexedDB.open("money-investigator", 1); r.onupgradeneeded = () => r.result.createObjectStore("files"); kept.db = await want(r); kept.db.onversionchange = () => kept.db.close(); await fresh() } catch { kept.db = null }
 }
+const over = s => new Promise(y => { s.transaction.oncomplete = s.transaction.onabort = y; s.transaction.commit?.() });
+const breath = () => new Promise(y => setTimeout(y));
 async function fresh() {
   if (!kept.db) return;
-  const s = store(), turn = await want(s.get("#")) || 0; if (turn === kept.turn) return;
-  const keys = (await want(s.getAllKeys())).filter(k => k !== "#"), small = keys.filter(k => k.endsWith(".json")), v = await Promise.all(small.map(k => want(s.get(k))));
+  await breath(); let s = store(); const now = want(s.get("#")); await over(s); if ((await now || 0) === kept.turn) return;
+  s = store(); const turn = await want(s.get("#")) || 0, keys = (await want(s.getAllKeys())).filter(k => k !== "#"), small = keys.filter(k => k.endsWith(".json")), w = small.map(k => want(s.get(k))); await over(s); const v = await Promise.all(w);
   dirs().forEach(wipe); kept.have.clear(); kept.away = new Set(keys.filter(k => !k.endsWith(".json"))); small.forEach((k, n) => { put(k, v[n]); kept.have.set(k, sign(k)) }); kept.turn = turn;
 }
 async function need(ids) {
   const v = [...kept.away].filter(p => ids.includes(p.split("/")[0])); if (!v.length) return;
-  const s = store(), b = await Promise.all(v.map(p => want(s.get(p)))); v.forEach((p, n) => { kept.away.delete(p); if (b[n]) { put(p, b[n]); kept.have.set(p, sign(p)) } });
+  const s = store(), w = v.map(p => want(s.get(p))); await over(s); const b = await Promise.all(w); v.forEach((p, n) => { kept.away.delete(p); if (b[n]) { put(p, b[n]); kept.have.set(p, sign(p)) } });
 }
 async function keep() {
   if (!kept.db) return;
   const now = every(), here = new Set(now), folders = new Set(dirs()), news = now.filter(p => kept.have.get(p) !== sign(p)), gone = [...kept.have.keys()].filter(p => !here.has(p)).concat([...kept.away].filter(p => !folders.has(p.split("/")[0]))); if (!news.length && !gone.length) return;
+  const bytes = news.map(p => [p, FS.readFile(AT + p)]); await breath();
   try {
     const s = store("readwrite"), t = s.transaction, end = new Promise((y, n) => { t.oncomplete = y; t.onabort = t.onerror = () => n(t.error) }); end.catch(() => {});
-    const turn = (await want(s.get("#")) || 0) + 1; s.put(turn, "#"); news.forEach(p => s.put(FS.readFile(AT + p), p)); gone.forEach(p => s.delete(p)); await end;
+    const turn = (await want(s.get("#")) || 0) + 1; let mine = () => true; if (turn !== kept.turn + 1) { const top = p => p.split("/")[0], had = new Set([...kept.have.keys(), ...kept.away].map(top)), there = new Set((await want(s.getAllKeys())).map(top)); mine = p => there.has(top(p)) || !had.has(top(p)) }
+    s.put(turn, "#"); bytes.forEach(([p, b]) => mine(p) && s.put(b, p)); gone.forEach(p => s.delete(p)); t.commit?.(); await end;
     news.forEach(p => kept.have.set(p, sign(p))); gone.forEach(p => { kept.have.delete(p); kept.away.delete(p) }); kept.turn = kept.turn === turn - 1 ? turn : -1;
   } catch { kept.db.close(); kept.db = null }
 }
